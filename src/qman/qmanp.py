@@ -100,8 +100,9 @@ def _requested_page(arguments: list[str]) -> Optional[tuple[str, Optional[str]]]
     return None
 
 
-def _fallback(arguments: list[str], reason: str) -> int:
-    print(f"qman: {reason}; falling back to zotman", file=sys.stderr)
+def _fallback(arguments: list[str], reason: Optional[str] = None) -> int:
+    if reason is not None:
+        print(f"qman: {reason}; falling back to zotman", file=sys.stderr)
     zotman = shutil.which("zotman")
     if zotman is None:
         print("qman: zotman was not found on PATH", file=sys.stderr)
@@ -221,7 +222,7 @@ def _open_page(arguments: list[str]) -> int:
     page_name, section = request
     page_path = find_page(page_name, section, os.environ)
     if page_path is None:
-        return _fallback(arguments, f"manual page {page_name!r} was not found")
+        return _fallback(arguments)
 
     try:
         rendered = render_page(read_page(page_path))

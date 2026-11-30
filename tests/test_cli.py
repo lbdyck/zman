@@ -65,6 +65,20 @@ class CliTests(unittest.TestCase):
             run.assert_called_once_with(["/tools/zotman", "sample"], check=False)
             self.assertIn("falling back to zotman", stderr.getvalue())
 
+    def test_missing_page_is_passed_to_zotman_without_notice(self):
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            stderr = io.StringIO()
+            with patch.dict(os.environ, {"MANPATH": temporary_directory}):
+                with patch("qman.qmanp.shutil.which", return_value="/tools/zotman"):
+                    with patch("qman.qmanp.subprocess.run") as run:
+                        with contextlib.redirect_stderr(stderr):
+                            run.return_value.returncode = 0
+                            result = main(["git-diff"])
+
+        self.assertEqual(result, 0)
+        self.assertEqual(stderr.getvalue(), "")
+        run.assert_called_once_with(["/tools/zotman", "git-diff"], check=False)
+
     def test_supported_page_is_rendered_without_fallback(self):
         with tempfile.TemporaryDirectory() as temporary_directory:
             man1 = Path(temporary_directory) / "man1"
