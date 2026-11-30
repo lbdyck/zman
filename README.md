@@ -50,11 +50,22 @@ manual page. The page is installed under `share/man/man1`.
 ## Use
 
 ```sh
+man
+man -m printf
+man -k printf
 man printf
 man 1 printf
 qman ./my-command.1
 ./src/qman/qmanp.py --version
 ```
+
+With no page, qman runs a separate `man -k .` command and opens an interactive
+list of available pages; it skips its own `man` launcher and tries `zotman -k`
+if the separate command is unavailable or returns unusable output. Use
+`-k keyword` to list matching pages or `-m page` to display a page.
+The list supports type-to-filter, `/` to find, Ctrl+N/Ctrl+P to move between
+find matches, and F1 for an interactive tutorial. The interface uses terminal
+colors when available and falls back to monochrome attributes otherwise.
 
 Page lookup uses `MANPATH` when set, then checks the common locations
 `/usr/share/man`, `/usr/local/share/man`, `/usr/man`, and `/usr/local/man`.
@@ -65,8 +76,11 @@ Requests that are not supported locally (for example `man -k`) and pages with
 unsupported roff constructs are passed through to `zotman`. If `zotman` is not
 installed, qman prints an error and exits with status 127.
 
-This initial CLI viewer does not implement Qman's interactive navigation,
+This initial viewer does not implement Qman's full page navigation, in-page
 search, or hyperlinks.
+
+The page-selection screen requires a Python build with the standard-library
+`curses` module. Direct page display does not require curses.
 
 ## Development
 

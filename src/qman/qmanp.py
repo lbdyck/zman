@@ -16,6 +16,12 @@ if __package__ in (None, ""):
 
 from qman import __version__
 from qman.renderer import UnsupportedPage, read_page, render_page
+from qman.selection import (
+    ManPage,
+    SelectionError,
+    parse_apropos_output,
+    select_page,
+)
 
 _COMPRESSION_SUFFIXES = (".gz", ".bz2", ".xz")
 _DEFAULT_MANPATH = (
@@ -109,21 +115,101 @@ def _fallback(arguments: list[str], reason: str) -> int:
 def _usage() -> str:
     return (
         "Usage: man [section] page\n"
+        "       qman -m page\n"
+        "       qman -k keyword\n"
         "       qman [section] page\n"
         "       qman path-to-page\n"
+        "       qman\n"
+        "With no page, qman lists the results of man -k .\n"
         "Unsupported requests and pages are passed to zotman.\n"
     )
 
 
-def main(argv: Optional[list[str]] = None) -> int:
-    arguments = list(sys.argv[1:] if argv is None else argv)
-    if arguments in (["-h"], ["--help"]):
-        print(_usage(), end="")
-        return 0
-    if arguments in (["-V"], ["--version"]):
-        print(f"qman {__version__}")
-        return 0
+def _is_qman_launcher(path: Path) -> bool:
+    try:
+        return b"qman.qmanp" in path.read_bytes()[:4096]
+    except OSError:
+        return False
 
+
+def _find_external_man() -> Optional[str]:
+    for path_entry in os.environ.get("PATH", "").split(os.pathsep):
+        candidate = Path(path_entry or ".") / "man"
+        if not candidate.is_file() or _is_qman_launcher(candidate):
+            continue
+        if os.name != "nt" and not os.access(candidate, os.X_OK):
+            continue
+        return str(candidate)
+    return None
+
+
+def _apropos_commands(keyword: str) -> list[list[str]]:
+    commands: list[list[str]] = []
+    man = _find_external_man()
+    if man is not None:
+        commands.append([man, "-k", keyword])
+    zotman = shutil.which("zotman")
+    if zotman is not None:
+        commands.append([zotman, "-k", keyword])
+    return commands
+
+
+def _load_apropos_pages(keyword: str) -> Optional[list[ManPage]]:
+    commands = _apropos_commands(keyword)
+    if not commands:
+        print(
+            "qman: neither a separate man command nor zotman is available for man -k",
+            file=sys.stderr,
+        )
+        return None
+
+    last_error = ""
+    for command in commands:
+        try:
+            result = subprocess.run(
+                command,
+                check=False,
+                capture_output=True,
+                text=True,
+            )
+        except OSError as exc:
+            last_error = f"unable to run {command[0]}: {exc}"
+            continue
+        if result.returncode != 0:
+            last_error = result.stderr.strip() or (
+                f"{command[0]} -k exited with status {result.returncode}"
+            )
+            continue
+        pages = parse_apropos_output(result.stdout)
+        if pages:
+            return pages
+        if result.stdout.strip():
+            last_error = f"{command[0]} -k returned no parseable manual pages"
+
+    if last_error:
+        print(f"qman: unable to list manual pages: {last_error}", file=sys.stderr)
+        return None
+    return []
+
+
+def _select_from_index(keyword: str) -> int:
+    pages = _load_apropos_pages(keyword)
+    if pages is None:
+        return 127
+    if not pages:
+        print(f"qman: no manual pages match {keyword!r}", file=sys.stderr)
+        return 1
+    try:
+        selected = select_page(pages, keyword)
+    except SelectionError as exc:
+        print(f"qman: {exc}", file=sys.stderr)
+        return 1
+    if selected is None:
+        return 0
+    return _open_page([selected.section, selected.name])
+
+
+def _open_page(arguments: list[str]) -> int:
     request = _requested_page(arguments)
     if request is None:
         return _fallback(arguments, "request is not supported locally")
@@ -140,6 +226,30 @@ def main(argv: Optional[list[str]] = None) -> int:
 
     sys.stdout.write(rendered)
     return 0
+
+
+def main(argv: Optional[list[str]] = None) -> int:
+    arguments = list(sys.argv[1:] if argv is None else argv)
+    if arguments in (["-h"], ["--help"]):
+        print(_usage(), end="")
+        return 0
+    if arguments in (["-V"], ["--version"]):
+        print(f"qman {__version__}")
+        return 0
+
+    if not arguments:
+        return _select_from_index(".")
+    if arguments[0] in ("-m", "--manpage"):
+        if len(arguments) != 2:
+            print("qman: -m requires one manual page name", file=sys.stderr)
+            return 2
+        return _open_page([arguments[1]])
+    if arguments[0] in ("-k", "--keyword"):
+        if len(arguments) < 2:
+            print("qman: -k requires a keyword", file=sys.stderr)
+            return 2
+        return _select_from_index(" ".join(arguments[1:]))
+    return _open_page(arguments)
 
 
 if __name__ == "__main__":

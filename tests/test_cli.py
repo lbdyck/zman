@@ -8,7 +8,8 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from qman.qmanp import find_page, main
+from qman.qmanp import _apropos_commands, _load_apropos_pages, find_page, main
+from qman.selection import ManPage
 
 
 class FindPageTests(unittest.TestCase):
@@ -81,14 +82,82 @@ class CliTests(unittest.TestCase):
             self.assertIn("sample - example", stdout.getvalue())
             fallback.assert_not_called()
 
+    def test_no_arguments_lists_all_pages_with_dot_keyword(self):
+        pages = [ManPage("printf", "1", "format and print data")]
+        with patch("qman.qmanp._load_apropos_pages", return_value=pages) as load:
+            with patch("qman.qmanp.select_page", return_value=None) as select:
+                result = main([])
+
+        self.assertEqual(result, 0)
+        load.assert_called_once_with(".")
+        select.assert_called_once_with(pages, ".")
+
+    def test_keyword_option_lists_matching_pages(self):
+        pages = [ManPage("printf", "1", "format and print data")]
+        with patch("qman.qmanp._load_apropos_pages", return_value=pages) as load:
+            with patch("qman.qmanp.select_page", return_value=None) as select:
+                result = main(["-k", "print"])
+
+        self.assertEqual(result, 0)
+        load.assert_called_once_with("print")
+        select.assert_called_once_with(pages, "print")
+
+    def test_manpage_option_displays_named_page(self):
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            man1 = Path(temporary_directory) / "man1"
+            man1.mkdir()
+            (man1 / "sample.1").write_text(
+                ".TH SAMPLE 1\n.SH NAME\nsample - example\n", encoding="utf-8"
+            )
+            stdout = io.StringIO()
+            with patch.dict(os.environ, {"MANPATH": temporary_directory}):
+                with contextlib.redirect_stdout(stdout):
+                    result = main(["-m", "sample"])
+
+        self.assertEqual(result, 0)
+        self.assertIn("sample - example", stdout.getvalue())
+
     def test_missing_zotman_is_reported(self):
         stderr = io.StringIO()
-        with patch("qman.qmanp.shutil.which", return_value=None):
+        with patch("qman.qmanp._apropos_commands", return_value=[]):
             with contextlib.redirect_stderr(stderr):
                 result = main(["-k", "sample"])
 
         self.assertEqual(result, 127)
-        self.assertIn("zotman was not found", stderr.getvalue())
+        self.assertIn("neither a separate man command nor zotman", stderr.getvalue())
+
+    def test_apropos_query_uses_man_k_output(self):
+        output = "printf (1) - format and print data\n"
+        with patch(
+            "qman.qmanp._apropos_commands",
+            return_value=[["/bin/man", "-k", "print"]],
+        ):
+            with patch("qman.qmanp.subprocess.run") as run:
+                run.return_value = subprocess.CompletedProcess(
+                    ["/bin/man", "-k", "print"], 0, stdout=output, stderr=""
+                )
+                pages = _load_apropos_pages("print")
+
+        self.assertEqual(pages, [ManPage("printf", "1", "format and print data")])
+        run.assert_called_once()
+
+    def test_apropos_skips_qmans_own_man_launcher(self):
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            man_launcher = Path(temporary_directory) / "man"
+            man_launcher.write_text(
+                "#!/bin/sh\nexec python3 -m qman.qmanp \"$@\"\n",
+                encoding="iso-8859-1",
+            )
+            with patch.dict(os.environ, {"PATH": temporary_directory}):
+                with patch(
+                    "qman.qmanp.shutil.which",
+                    side_effect=lambda command: "/tools/zotman"
+                    if command == "zotman"
+                    else None,
+                ):
+                    commands = _apropos_commands(".")
+
+        self.assertEqual(commands, [["/tools/zotman", "-k", "."]])
 
 
 if __name__ == "__main__":

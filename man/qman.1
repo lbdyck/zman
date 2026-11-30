@@ -6,22 +6,53 @@ qman, man \- view manual pages with a zotman fallback
 [\fIsection\fR] \fIpage\fR
 .br
 .B qman
+[\fB\-m\fR \fIpage\fR | \fB\-k\fR \fIkeyword\fR]
+.br
+.B qman
 [\fIsection\fR] \fIpage\fR
 .br
 .B qman
 \fIpath-to-page\fR
+.br
+.B qman
 .SH DESCRIPTION
 .B qman
 is a lightweight manual-page viewer for z/OS UNIX. It renders plain text and
 a subset of common roff man-page macros.
 .PP
-The
+With no page argument, qman obtains the page list by running
+.B "man -k ."
+It displays the results in a selectable list that can be filtered and searched
+interactively. The
 .B man
 command is an alias for
 .BR qman .
 If a request or page cannot be rendered, qman invokes
 .B zotman
 with the original arguments.
+.SH OPTIONS
+.TP
+.B \-m, \-\-manpage page
+Display the named manual page.
+.TP
+.B \-k, \-\-keyword keyword
+Display a selectable list of pages matching the keyword.
+.TP
+.B \-h, \-\-help
+Display command usage and exit.
+.TP
+.B \-V, \-\-version
+Display the version and exit.
+.SH SELECTION LIST
+Type characters to filter the list. Use Backspace to remove a character and
+Ctrl+U to clear the filter. Press
+.B /
+to enter a find term in the filtered list; Ctrl+N and Ctrl+P move to the next
+and previous match.
+.PP
+Use Up/Down or Page Up/Page Down to move through the list. Press Enter to open
+the selected page, q or Esc to exit, or F1 to display the interactive tutorial.
+The interface uses colors when supported by the terminal.
 .SH PAGE LOOKUP
 Page lookup uses
 .B MANPATH
@@ -33,35 +64,31 @@ and
 .IR /usr/local/man .
 Plain, gzip, bzip2, and xz-compressed pages are supported when the Python
 standard-library codec is available.
-.SH OPTIONS
-.TP
-.B \-h, \-\-help
-Display command usage and exit.
-.TP
-.B \-V, \-\-version
-Display the version and exit.
-.PP
-Requests with other options, including
-.BR "\-k" " and " "\-f" ,
-are passed to
-.BR zotman .
 .SH FALLBACK
 Unsupported requests, missing pages, unsupported roff syntax, and page
 read/decompression errors are passed to
 .BR zotman .
+For page listing, qman tries a separate
+.B man
+command with
+.BR \-k ;
+if unavailable or unusable, it tries
+.BR zotman \-k .
 The exit status is the status returned by zotman. If zotman is not on
 .BR PATH ,
 qman reports the error and exits with status 127.
 .SH INSTALLATION
-Install with
-.BR "python3 -m pip install ." .
-On z/OS USS, install the zopen
+Install with the project's
+.B install.py
+script. On z/OS USS, install the zopen
 .B man-db
 package and run
 .B mandb
 to index the installed manual page. Tag installed scripts and Python sources
 as ISO8859-1; see the project README for the commands.
 .SH REQUIREMENTS
-Python 3.9 or newer. The viewer uses the Python standard library.
+Python 3.9 or newer. The selection list requires a Python build with the
+.B curses
+module. The viewer otherwise uses the Python standard library.
 .SH LICENSE
 Distributed under the MIT License.

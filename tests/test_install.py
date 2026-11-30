@@ -31,6 +31,9 @@ class InstallTests(unittest.TestCase):
                 (prefix / "lib" / "qman-zos" / "qman" / "qmanp.py").is_file()
             )
             self.assertTrue(
+                (prefix / "lib" / "qman-zos" / "qman" / "selection.py").is_file()
+            )
+            self.assertTrue(
                 (prefix / "share" / "man" / "man1" / "qman.1").is_file()
             )
 
