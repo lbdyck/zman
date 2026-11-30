@@ -41,7 +41,7 @@ class CliTests(unittest.TestCase):
         )
 
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(result.stdout.strip(), "qman 0.1.0")
+        self.assertEqual(result.stdout.strip(), "qman 0.1")
 
     def test_unsupported_page_is_passed_to_zotman(self):
         with tempfile.TemporaryDirectory() as temporary_directory:
