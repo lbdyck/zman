@@ -19,6 +19,7 @@ from qman.renderer import UnsupportedPage, read_page, render_page
 from qman.selection import (
     ManPage,
     SelectionError,
+    filter_pages,
     parse_apropos_output,
     select_page,
 )
@@ -117,6 +118,7 @@ def _usage() -> str:
         "Usage: man [section] page\n"
         "       qman -m page\n"
         "       qman -k keyword\n"
+        "       qman -kw word\n"
         "       qman [section] page\n"
         "       qman path-to-page\n"
         "       qman\n"
@@ -192,10 +194,12 @@ def _load_apropos_pages(keyword: str) -> Optional[list[ManPage]]:
     return []
 
 
-def _select_from_index(keyword: str) -> int:
+def _select_from_index(keyword: str, whole_word: bool = False) -> int:
     pages = _load_apropos_pages(keyword)
     if pages is None:
         return 127
+    if whole_word:
+        pages = filter_pages(pages, keyword, whole_word=True)
     if not pages:
         print(f"qman: no manual pages match {keyword!r}", file=sys.stderr)
         return 1
@@ -244,6 +248,11 @@ def main(argv: Optional[list[str]] = None) -> int:
             print("qman: -m requires one manual page name", file=sys.stderr)
             return 2
         return _open_page([arguments[1]])
+    if arguments[0] == "-kw":
+        if len(arguments) < 2:
+            print("qman: -kw requires a word", file=sys.stderr)
+            return 2
+        return _select_from_index(" ".join(arguments[1:]), whole_word=True)
     if arguments[0] in ("-k", "--keyword"):
         if len(arguments) < 2:
             print("qman: -k requires a keyword", file=sys.stderr)

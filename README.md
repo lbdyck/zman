@@ -53,6 +53,7 @@ manual page. The page is installed under `share/man/man1`.
 man
 man -m printf
 man -k printf
+man -kw print
 man printf
 man 1 printf
 qman ./my-command.1
@@ -62,7 +63,8 @@ qman ./my-command.1
 With no page, qman runs a separate `man -k .` command and opens an interactive
 list of available pages; it skips its own `man` launcher and tries `zotman -k`
 if the separate command is unavailable or returns unusable output. Use
-`-k keyword` to list matching pages or `-m page` to display a page.
+`-k keyword` to list pages containing the keyword, or `-kw word` to match a
+whole word in a page name or description. Use `-m page` to display a page.
 The list supports type-to-filter, `/` to find, Ctrl+N/Ctrl+P to move between
 find matches, and F1 for an interactive tutorial. The interface uses terminal
 colors when available and falls back to monochrome attributes otherwise.

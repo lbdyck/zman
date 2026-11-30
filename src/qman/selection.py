@@ -46,9 +46,18 @@ def parse_apropos_output(output: str) -> list[ManPage]:
     return pages
 
 
-def filter_pages(pages: Sequence[ManPage], query: str) -> list[ManPage]:
+def filter_pages(
+    pages: Sequence[ManPage], query: str, whole_word: bool = False
+) -> list[ManPage]:
     if not query:
         return list(pages)
+    if whole_word:
+        pattern = re.compile(rf"(?<!\w){re.escape(query)}(?!\w)", re.IGNORECASE)
+        return [
+            page
+            for page in pages
+            if pattern.search(page.name) or pattern.search(page.description)
+        ]
     folded_query = query.casefold()
     return [page for page in pages if folded_query in page.label.casefold()]
 

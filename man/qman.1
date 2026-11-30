@@ -6,7 +6,7 @@ qman, man \- view manual pages with a zotman fallback
 [\fIsection\fR] \fIpage\fR
 .br
 .B qman
-[\fB\-m\fR \fIpage\fR | \fB\-k\fR \fIkeyword\fR]
+[\fB\-m\fR \fIpage\fR | \fB\-k\fR \fIkeyword\fR | \fB\-kw\fR \fIword\fR]
 .br
 .B qman
 [\fIsection\fR] \fIpage\fR
@@ -37,6 +37,10 @@ Display the named manual page.
 .TP
 .B \-k, \-\-keyword keyword
 Display a selectable list of pages matching the keyword.
+.TP
+.B \-kw word
+Display a selectable list of pages where the word occurs as a whole word in
+the page name or description.
 .TP
 .B \-h, \-\-help
 Display command usage and exit.

@@ -102,6 +102,20 @@ class CliTests(unittest.TestCase):
         load.assert_called_once_with("print")
         select.assert_called_once_with(pages, "print")
 
+    def test_keyword_word_option_filters_whole_words(self):
+        pages = [
+            ManPage("read", "1", "read from a file"),
+            ManPage("readme", "1", "documentation"),
+            ManPage("thread", "3", "thread support"),
+        ]
+        with patch("qman.qmanp._load_apropos_pages", return_value=pages) as load:
+            with patch("qman.qmanp.select_page", return_value=None) as select:
+                result = main(["-kw", "read"])
+
+        self.assertEqual(result, 0)
+        load.assert_called_once_with("read")
+        select.assert_called_once_with([pages[0]], "read")
+
     def test_manpage_option_displays_named_page(self):
         with tempfile.TemporaryDirectory() as temporary_directory:
             man1 = Path(temporary_directory) / "man1"

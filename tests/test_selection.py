@@ -37,6 +37,18 @@ class ParseAproposTests(unittest.TestCase):
 
         self.assertEqual(filter_pages(pages, "PRINT"), [pages[0]])
 
+    def test_filter_can_match_whole_words(self):
+        pages = [
+            ManPage("read", "1", "read from a file"),
+            ManPage("readme", "1", "documentation"),
+            ManPage("thread", "3", "thread support"),
+        ]
+
+        self.assertEqual(
+            filter_pages(pages, "read", whole_word=True),
+            [pages[0]],
+        )
+
     def test_find_cycles_to_a_matching_page(self):
         pages = [
             ManPage("printf", "1", "format and print data"),
