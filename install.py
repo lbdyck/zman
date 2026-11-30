@@ -25,7 +25,7 @@ def install(prefix: Path) -> None:
     for module in (source / "src" / "qman").glob("*.py"):
         destination = package_dir / module.name
         shutil.copyfile(module, destination)
-        destination.chmod(0o644)
+        destination.chmod(0o755 if module.name == "qmanp.py" else 0o644)
 
     launcher_source = source / "qman-launcher.sh"
     launchers = (bin_dir / "qman", bin_dir / "man")

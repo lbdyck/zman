@@ -53,6 +53,7 @@ manual page. The page is installed under `share/man/man1`.
 man printf
 man 1 printf
 qman ./my-command.1
+./src/qman/qmanp.py --version
 ```
 
 Page lookup uses `MANPATH` when set, then checks the common locations

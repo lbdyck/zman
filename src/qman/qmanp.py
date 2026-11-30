@@ -1,3 +1,4 @@
+#!/usr/bin/env python3
 """Command-line entry point for qman and its man-compatible alias."""
 
 from __future__ import annotations
@@ -9,6 +10,9 @@ import subprocess
 import sys
 from pathlib import Path
 from typing import Mapping, Optional
+
+if __package__ in (None, ""):
+    sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from qman import __version__
 from qman.renderer import UnsupportedPage, read_page, render_page

@@ -1,6 +1,8 @@
 import contextlib
 import io
 import os
+import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -27,6 +29,20 @@ class FindPageTests(unittest.TestCase):
 
 
 class CliTests(unittest.TestCase):
+    def test_qmanp_runs_as_a_script_from_its_package_directory(self):
+        project_root = Path(__file__).parents[1]
+        package_dir = project_root / "src" / "qman"
+        result = subprocess.run(
+            [sys.executable, str(package_dir / "qmanp.py"), "--version"],
+            cwd=package_dir,
+            check=False,
+            capture_output=True,
+            text=True,
+        )
+
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout.strip(), "qman 0.1.0")
+
     def test_unsupported_page_is_passed_to_zotman(self):
         with tempfile.TemporaryDirectory() as temporary_directory:
             man1 = Path(temporary_directory) / "man1"
