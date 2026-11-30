@@ -1,0 +1,67 @@
+.TH QMAN 1 "November 2026" "qman-zos 0.1.0" "User Commands"
+.SH NAME
+qman, man \- view manual pages with a zotman fallback
+.SH SYNOPSIS
+.B man
+[\fIsection\fR] \fIpage\fR
+.br
+.B qman
+[\fIsection\fR] \fIpage\fR
+.br
+.B qman
+\fIpath-to-page\fR
+.SH DESCRIPTION
+.B qman
+is a lightweight manual-page viewer for z/OS UNIX. It renders plain text and
+a subset of common roff man-page macros.
+.PP
+The
+.B man
+command is an alias for
+.BR qman .
+If a request or page cannot be rendered, qman invokes
+.B zotman
+with the original arguments.
+.SH PAGE LOOKUP
+Page lookup uses
+.B MANPATH
+when set. Otherwise, qman checks
+.IR /usr/share/man ,
+.IR /usr/local/share/man ,
+.IR /usr/man ,
+and
+.IR /usr/local/man .
+Plain, gzip, bzip2, and xz-compressed pages are supported when the Python
+standard-library codec is available.
+.SH OPTIONS
+.TP
+.B \-h, \-\-help
+Display command usage and exit.
+.TP
+.B \-V, \-\-version
+Display the version and exit.
+.PP
+Requests with other options, including
+.BR "\-k" " and " "\-f" ,
+are passed to
+.BR zotman .
+.SH FALLBACK
+Unsupported requests, missing pages, unsupported roff syntax, and page
+read/decompression errors are passed to
+.BR zotman .
+The exit status is the status returned by zotman. If zotman is not on
+.BR PATH ,
+qman reports the error and exits with status 127.
+.SH INSTALLATION
+Install with
+.BR "python3 -m pip install ." .
+On z/OS USS, install the zopen
+.B man-db
+package and run
+.B mandb
+to index the installed manual page. Tag installed scripts and Python sources
+as ISO8859-1; see the project README for the commands.
+.SH REQUIREMENTS
+Python 3.9 or newer. The viewer uses the Python standard library.
+.SH LICENSE
+Distributed under the MIT License.

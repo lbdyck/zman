@@ -1,0 +1,25 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "qman-zos"
+version = "0.1.0"
+description = "A Python man-page viewer for z/OS UNIX with zotman fallback"
+readme = "README.md"
+requires-python = ">=3.9"
+license = { text = "MIT" }
+authors = [{ name = "qman-zos contributors" }]
+
+[project.scripts]
+qman = "qman.qmanp:main"
+man = "qman.qmanp:main"
+
+[tool.setuptools]
+package-dir = { "" = "src" }
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.data-files]
+"share/man/man1" = ["man/qman.1"]

@@ -1,0 +1,55 @@
+import gzip
+import tempfile
+import unittest
+from pathlib import Path
+
+from qman.renderer import UnsupportedPage, read_page, render_page
+
+
+class RenderPageTests(unittest.TestCase):
+    def test_renders_common_man_macros_and_inline_escapes(self):
+        page = """.TH SAMPLE 1
+.SH NAME
+sample \\- do a useful thing
+.PP
+.B sample
+prints \\fBhello\\fR.
+.TP
+--help
+show this help
+"""
+        rendered = render_page(page)
+        self.assertIn("NAME", rendered)
+        self.assertIn("sample - do a useful thing", rendered)
+        self.assertIn("prints hello.", rendered)
+        self.assertIn("--help\nshow this help", rendered)
+
+    def test_renders_plain_text(self):
+        self.assertEqual(render_page("plain page\n"), "plain page\n")
+
+    def test_normalizes_ebcdic_next_line_character(self):
+        self.assertEqual(render_page("first\x85second"), "first\nsecond\n")
+
+    def test_reads_gzip_page(self):
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            path = Path(temporary_directory) / "sample.1.gz"
+            path.write_bytes(gzip.compress(b".TH SAMPLE 1\nplain page\n"))
+            self.assertEqual(read_page(path), ".TH SAMPLE 1\nplain page\n")
+
+    def test_rejects_unknown_roff_macro_for_fallback(self):
+        with self.assertRaisesRegex(UnsupportedPage, "unsupported roff macro"):
+            render_page(".TH SAMPLE 1\n.de custom\n")
+
+    def test_rejects_unknown_roff_escape_for_fallback(self):
+        with self.assertRaisesRegex(UnsupportedPage, "unsupported roff escape"):
+            render_page(".TH SAMPLE 1\ntext \\X'unknown'\n")
+
+    def test_project_manpage_uses_supported_macros(self):
+        manpage = Path(__file__).parents[1] / "man" / "qman.1"
+        rendered = render_page(manpage.read_text(encoding="iso-8859-1"))
+        self.assertIn("qman, man", rendered)
+        self.assertIn("zotman", rendered)
+
+
+if __name__ == "__main__":
+    unittest.main()
