@@ -5,6 +5,7 @@ from unittest.mock import patch
 from qman.selection import (
     ManPage,
     SelectionError,
+    _draw,
     _find_match,
     filter_pages,
     parse_apropos_output,
@@ -143,6 +144,31 @@ class _FakeCurses:
 
 
 class SelectionScreenTests(unittest.TestCase):
+    def test_filter_displays_only_matching_pages(self):
+        pages = [
+            ManPage("printf", "1", "format and print data"),
+            ManPage("read", "2", "read from a file"),
+        ]
+        screen = _FakeScreen([])
+
+        visible, _ = _draw(
+            screen,
+            pages,
+            ".",
+            "PRINT",
+            "",
+            0,
+            0,
+            "",
+            {name: 0 for name in ("header", "prompt", "status", "selected")},
+        )
+
+        self.assertEqual(visible, [pages[0]])
+        displayed_rows = [
+            text for row, _x, text, _attribute in screen.writes if row == 2
+        ]
+        self.assertEqual(displayed_rows, ["> printf(1) - format and print data"])
+
     def test_f1_opens_tutorial_and_color_pairs_are_initialized(self):
         curses = _FakeCurses()
         page = ManPage("printf", "1", "format and print data")
