@@ -169,6 +169,39 @@ class CliTests(unittest.TestCase):
         self.assertEqual(pages, [ManPage("printf", "1", "format and print data")])
         run.assert_called_once()
 
+    def test_apropos_falls_back_to_local_pages_when_index_has_no_match(self):
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            man1 = Path(temporary_directory) / "man1"
+            man1.mkdir()
+            (man1 / "git.1").write_text(
+                ".TH GIT 1\n.SH NAME\ngit \\- the stupid content tracker\n"
+                ".SH DESCRIPTION\nA distributed version control system.\n",
+                encoding="utf-8",
+            )
+            for arguments in (["-k", "git"], ["-kw", "git"]):
+                with patch.dict(os.environ, {"MANPATH": temporary_directory}):
+                    with patch(
+                        "zman.zmanp._apropos_commands",
+                        return_value=[["/bin/man", "-k", "git"]],
+                    ):
+                        with patch("zman.zmanp.subprocess.run") as run:
+                            run.return_value = subprocess.CompletedProcess(
+                                ["/bin/man", "-k", "git"],
+                                0,
+                                stdout="git: nothing appropriate\n",
+                                stderr="",
+                            )
+                            with patch(
+                                "zman.zmanp.select_page", return_value=None
+                            ) as select:
+                                result = main(arguments)
+
+                self.assertEqual(result, 0)
+                select.assert_called_once_with(
+                    [ManPage("git", "1", "the stupid content tracker")],
+                    "git",
+                )
+
     def test_apropos_skips_zmans_own_man_launcher(self):
         with tempfile.TemporaryDirectory() as temporary_directory:
             man_launcher = Path(temporary_directory) / "man"

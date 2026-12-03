@@ -56,6 +56,66 @@ def _man_directories(env: dict[str, str]) -> list[Path]:
     return directories
 
 
+def _name_description(rendered: str) -> str:
+    in_name_section = False
+    for line in rendered.splitlines():
+        value = line.strip()
+        if not in_name_section:
+            in_name_section = value.upper() == "NAME"
+            continue
+        if not value:
+            continue
+        if value.isupper():
+            return ""
+        match = re.match(r"^.+?\s+-\s+(.+)$", value)
+        if match:
+            return match.group(1).strip()
+    return ""
+
+
+def _local_apropos_pages(keyword: str) -> list[ManPage]:
+    pages: list[ManPage] = []
+    seen: set[tuple[str, str]] = set()
+    scan_error: Optional[Exception] = None
+    for directory in _man_directories(os.environ):
+        try:
+            entries = sorted(directory.iterdir())
+        except OSError:
+            continue
+        for entry in entries:
+            if not entry.is_file():
+                continue
+            filename = entry.name
+            for compression in _COMPRESSION_SUFFIXES:
+                if filename.endswith(compression):
+                    filename = filename[: -len(compression)]
+                    break
+            match = re.fullmatch(r"(.+)\.([0-9][A-Za-z0-9]*)", filename)
+            if match is None:
+                continue
+            name, section = match.groups()
+            key = (name, section)
+            if key in seen:
+                continue
+            try:
+                description = _name_description(render_page(read_page(entry)))
+            except (OSError, UnsupportedPage) as exc:
+                scan_error = scan_error or exc
+                continue
+            if description:
+                pages.append(ManPage(name, section, description))
+                seen.add(key)
+
+    if scan_error is not None:
+        print(
+            f"zman: unable to read a local manual page: {scan_error}",
+            file=sys.stderr,
+        )
+    if keyword == ".":
+        return pages
+    return filter_pages(pages, keyword)
+
+
 def find_page(name: str, section: Optional[str], env: Mapping[str, str]) -> Optional[Path]:
     """Find a page using MANPATH and standard man-directory layouts."""
     direct_path = Path(name)
@@ -159,13 +219,6 @@ def _apropos_commands(keyword: str) -> list[list[str]]:
 
 def _load_apropos_pages(keyword: str) -> Optional[list[ManPage]]:
     commands = _apropos_commands(keyword)
-    if not commands:
-        print(
-            "zman: neither a separate man command nor zotman is available for man -k",
-            file=sys.stderr,
-        )
-        return None
-
     last_error = ""
     for command in commands:
         try:
@@ -189,6 +242,15 @@ def _load_apropos_pages(keyword: str) -> Optional[list[ManPage]]:
         if result.stdout.strip():
             last_error = f"{command[0]} -k returned no parseable manual pages"
 
+    local_pages = _local_apropos_pages(keyword)
+    if local_pages:
+        return local_pages
+    if not commands:
+        print(
+            "zman: neither a separate man command nor zotman is available for man -k",
+            file=sys.stderr,
+        )
+        return None
     if last_error:
         print(f"zman: unable to list manual pages: {last_error}", file=sys.stderr)
         return None
