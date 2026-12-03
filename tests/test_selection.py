@@ -2,7 +2,7 @@ import sys
 import unittest
 from unittest.mock import patch
 
-from qman.selection import (
+from zman.selection import (
     ManPage,
     SelectionError,
     _draw,

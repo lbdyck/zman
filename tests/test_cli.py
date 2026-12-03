@@ -8,8 +8,8 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from qman.qmanp import _apropos_commands, _load_apropos_pages, find_page, main
-from qman.selection import ManPage
+from zman.zmanp import _apropos_commands, _load_apropos_pages, find_page, main
+from zman.selection import ManPage
 
 
 class FindPageTests(unittest.TestCase):
@@ -30,11 +30,11 @@ class FindPageTests(unittest.TestCase):
 
 
 class CliTests(unittest.TestCase):
-    def test_qmanp_runs_as_a_script_from_its_package_directory(self):
+    def test_zmanp_runs_as_a_script_from_its_package_directory(self):
         project_root = Path(__file__).parents[1]
-        package_dir = project_root / "src" / "qman"
+        package_dir = project_root / "src" / "zman"
         result = subprocess.run(
-            [sys.executable, str(package_dir / "qmanp.py"), "--version"],
+            [sys.executable, str(package_dir / "zmanp.py"), "--version"],
             cwd=package_dir,
             check=False,
             capture_output=True,
@@ -42,7 +42,7 @@ class CliTests(unittest.TestCase):
         )
 
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(result.stdout.strip(), "qman 0.1")
+        self.assertEqual(result.stdout.strip(), "zman 0.1")
 
     def test_unsupported_page_is_passed_to_zotman(self):
         with tempfile.TemporaryDirectory() as temporary_directory:
@@ -54,8 +54,8 @@ class CliTests(unittest.TestCase):
             stdout = io.StringIO()
             stderr = io.StringIO()
             with patch.dict(os.environ, {"MANPATH": temporary_directory}):
-                with patch("qman.qmanp.shutil.which", return_value="/tools/zotman"):
-                    with patch("qman.qmanp.subprocess.run") as run:
+                with patch("zman.zmanp.shutil.which", return_value="/tools/zotman"):
+                    with patch("zman.zmanp.subprocess.run") as run:
                         with contextlib.redirect_stdout(stdout):
                             with contextlib.redirect_stderr(stderr):
                                 run.return_value.returncode = 23
@@ -69,8 +69,8 @@ class CliTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temporary_directory:
             stderr = io.StringIO()
             with patch.dict(os.environ, {"MANPATH": temporary_directory}):
-                with patch("qman.qmanp.shutil.which", return_value="/tools/zotman"):
-                    with patch("qman.qmanp.subprocess.run") as run:
+                with patch("zman.zmanp.shutil.which", return_value="/tools/zotman"):
+                    with patch("zman.zmanp.subprocess.run") as run:
                         with contextlib.redirect_stderr(stderr):
                             run.return_value.returncode = 0
                             result = main(["git-diff"])
@@ -88,7 +88,7 @@ class CliTests(unittest.TestCase):
             )
             stdout = io.StringIO()
             with patch.dict(os.environ, {"MANPATH": temporary_directory}):
-                with patch("qman.qmanp._fallback") as fallback:
+                with patch("zman.zmanp._fallback") as fallback:
                     with contextlib.redirect_stdout(stdout):
                         result = main(["sample"])
 
@@ -98,8 +98,8 @@ class CliTests(unittest.TestCase):
 
     def test_no_arguments_lists_all_pages_with_dot_keyword(self):
         pages = [ManPage("printf", "1", "format and print data")]
-        with patch("qman.qmanp._load_apropos_pages", return_value=pages) as load:
-            with patch("qman.qmanp.select_page", return_value=None) as select:
+        with patch("zman.zmanp._load_apropos_pages", return_value=pages) as load:
+            with patch("zman.zmanp.select_page", return_value=None) as select:
                 result = main([])
 
         self.assertEqual(result, 0)
@@ -108,8 +108,8 @@ class CliTests(unittest.TestCase):
 
     def test_keyword_option_lists_matching_pages(self):
         pages = [ManPage("printf", "1", "format and print data")]
-        with patch("qman.qmanp._load_apropos_pages", return_value=pages) as load:
-            with patch("qman.qmanp.select_page", return_value=None) as select:
+        with patch("zman.zmanp._load_apropos_pages", return_value=pages) as load:
+            with patch("zman.zmanp.select_page", return_value=None) as select:
                 result = main(["-k", "print"])
 
         self.assertEqual(result, 0)
@@ -122,8 +122,8 @@ class CliTests(unittest.TestCase):
             ManPage("readme", "1", "documentation"),
             ManPage("thread", "3", "thread support"),
         ]
-        with patch("qman.qmanp._load_apropos_pages", return_value=pages) as load:
-            with patch("qman.qmanp.select_page", return_value=None) as select:
+        with patch("zman.zmanp._load_apropos_pages", return_value=pages) as load:
+            with patch("zman.zmanp.select_page", return_value=None) as select:
                 result = main(["-kw", "read"])
 
         self.assertEqual(result, 0)
@@ -147,7 +147,7 @@ class CliTests(unittest.TestCase):
 
     def test_missing_zotman_is_reported(self):
         stderr = io.StringIO()
-        with patch("qman.qmanp._apropos_commands", return_value=[]):
+        with patch("zman.zmanp._apropos_commands", return_value=[]):
             with contextlib.redirect_stderr(stderr):
                 result = main(["-k", "sample"])
 
@@ -157,10 +157,10 @@ class CliTests(unittest.TestCase):
     def test_apropos_query_uses_man_k_output(self):
         output = "printf (1) - format and print data\n"
         with patch(
-            "qman.qmanp._apropos_commands",
+            "zman.zmanp._apropos_commands",
             return_value=[["/bin/man", "-k", "print"]],
         ):
-            with patch("qman.qmanp.subprocess.run") as run:
+            with patch("zman.zmanp.subprocess.run") as run:
                 run.return_value = subprocess.CompletedProcess(
                     ["/bin/man", "-k", "print"], 0, stdout=output, stderr=""
                 )
@@ -169,16 +169,16 @@ class CliTests(unittest.TestCase):
         self.assertEqual(pages, [ManPage("printf", "1", "format and print data")])
         run.assert_called_once()
 
-    def test_apropos_skips_qmans_own_man_launcher(self):
+    def test_apropos_skips_zmans_own_man_launcher(self):
         with tempfile.TemporaryDirectory() as temporary_directory:
             man_launcher = Path(temporary_directory) / "man"
             man_launcher.write_text(
-                "#!/bin/sh\nexec python3 -m qman.qmanp \"$@\"\n",
+                "#!/bin/sh\nexec python3 -m zman.zmanp \"$@\"\n",
                 encoding="iso-8859-1",
             )
             with patch.dict(os.environ, {"PATH": temporary_directory}):
                 with patch(
-                    "qman.qmanp.shutil.which",
+                    "zman.zmanp.shutil.which",
                     side_effect=lambda command: "/tools/zotman"
                     if command == "zotman"
                     else None,

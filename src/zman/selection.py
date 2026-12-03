@@ -131,7 +131,7 @@ def _draw(
     elif selected >= scroll + list_height:
         scroll = selected - list_height + 1
 
-    header = f" QMAN PAGES | Key: {keyword} | {len(visible)}/{len(pages)} "
+    header = f" ZMAN PAGES | Key: {keyword} | {len(visible)}/{len(pages)} "
     _write(screen, 0, header.ljust(width - 1), width, attributes["header"])
     prompt = f"Filter: {filter_text or '(none)'}  Find: {find_text or '(none)'}"
     _write(screen, 1, prompt, width, attributes["prompt"])

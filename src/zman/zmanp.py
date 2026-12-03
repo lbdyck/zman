@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Command-line entry point for qman and its man-compatible alias."""
+"""Command-line entry point for zman and its man-compatible alias."""
 
 from __future__ import annotations
 
@@ -14,9 +14,9 @@ from typing import Mapping, Optional
 if __package__ in (None, ""):
     sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from qman import __version__
-from qman.renderer import UnsupportedPage, read_page, render_page
-from qman.selection import (
+from zman import __version__
+from zman.renderer import UnsupportedPage, read_page, render_page
+from zman.selection import (
     ManPage,
     SelectionError,
     filter_pages,
@@ -102,35 +102,35 @@ def _requested_page(arguments: list[str]) -> Optional[tuple[str, Optional[str]]]
 
 def _fallback(arguments: list[str], reason: Optional[str] = None) -> int:
     if reason is not None:
-        print(f"qman: {reason}; falling back to zotman", file=sys.stderr)
+        print(f"zman: {reason}; falling back to zotman", file=sys.stderr)
     zotman = shutil.which("zotman")
     if zotman is None:
-        print("qman: zotman was not found on PATH", file=sys.stderr)
+        print("zman: zotman was not found on PATH", file=sys.stderr)
         return 127
     try:
         return subprocess.run([zotman, *arguments], check=False).returncode
     except OSError as exc:
-        print(f"qman: unable to run zotman: {exc}", file=sys.stderr)
+        print(f"zman: unable to run zotman: {exc}", file=sys.stderr)
         return 127
 
 
 def _usage() -> str:
     return (
         "Usage: man [section] page\n"
-        "       qman -m page\n"
-        "       qman -k keyword\n"
-        "       qman -kw word\n"
-        "       qman [section] page\n"
-        "       qman path-to-page\n"
-        "       qman\n"
-        "With no page, qman lists the results of man -k .\n"
+        "       zman -m page\n"
+        "       zman -k keyword\n"
+        "       zman -kw word\n"
+        "       zman [section] page\n"
+        "       zman path-to-page\n"
+        "       zman\n"
+        "With no page, zman lists the results of man -k .\n"
         "Unsupported requests and pages are passed to zotman.\n"
     )
 
 
-def _is_qman_launcher(path: Path) -> bool:
+def _is_zman_launcher(path: Path) -> bool:
     try:
-        return b"qman.qmanp" in path.read_bytes()[:4096]
+        return b"zman.zmanp" in path.read_bytes()[:4096]
     except OSError:
         return False
 
@@ -138,7 +138,7 @@ def _is_qman_launcher(path: Path) -> bool:
 def _find_external_man() -> Optional[str]:
     for path_entry in os.environ.get("PATH", "").split(os.pathsep):
         candidate = Path(path_entry or ".") / "man"
-        if not candidate.is_file() or _is_qman_launcher(candidate):
+        if not candidate.is_file() or _is_zman_launcher(candidate):
             continue
         if os.name != "nt" and not os.access(candidate, os.X_OK):
             continue
@@ -161,7 +161,7 @@ def _load_apropos_pages(keyword: str) -> Optional[list[ManPage]]:
     commands = _apropos_commands(keyword)
     if not commands:
         print(
-            "qman: neither a separate man command nor zotman is available for man -k",
+            "zman: neither a separate man command nor zotman is available for man -k",
             file=sys.stderr,
         )
         return None
@@ -190,7 +190,7 @@ def _load_apropos_pages(keyword: str) -> Optional[list[ManPage]]:
             last_error = f"{command[0]} -k returned no parseable manual pages"
 
     if last_error:
-        print(f"qman: unable to list manual pages: {last_error}", file=sys.stderr)
+        print(f"zman: unable to list manual pages: {last_error}", file=sys.stderr)
         return None
     return []
 
@@ -202,12 +202,12 @@ def _select_from_index(keyword: str, whole_word: bool = False) -> int:
     if whole_word:
         pages = filter_pages(pages, keyword, whole_word=True)
     if not pages:
-        print(f"qman: no manual pages match {keyword!r}", file=sys.stderr)
+        print(f"zman: no manual pages match {keyword!r}", file=sys.stderr)
         return 1
     try:
         selected = select_page(pages, keyword)
     except SelectionError as exc:
-        print(f"qman: {exc}", file=sys.stderr)
+        print(f"zman: {exc}", file=sys.stderr)
         return 1
     if selected is None:
         return 0
@@ -239,24 +239,24 @@ def main(argv: Optional[list[str]] = None) -> int:
         print(_usage(), end="")
         return 0
     if arguments in (["-V"], ["--version"]):
-        print(f"qman {__version__}")
+        print(f"zman {__version__}")
         return 0
 
     if not arguments:
         return _select_from_index(".")
     if arguments[0] in ("-m", "--manpage"):
         if len(arguments) != 2:
-            print("qman: -m requires one manual page name", file=sys.stderr)
+            print("zman: -m requires one manual page name", file=sys.stderr)
             return 2
         return _open_page([arguments[1]])
     if arguments[0] == "-kw":
         if len(arguments) < 2:
-            print("qman: -kw requires a word", file=sys.stderr)
+            print("zman: -kw requires a word", file=sys.stderr)
             return 2
         return _select_from_index(" ".join(arguments[1:]), whole_word=True)
     if arguments[0] in ("-k", "--keyword"):
         if len(arguments) < 2:
-            print("qman: -k requires a keyword", file=sys.stderr)
+            print("zman: -k requires a keyword", file=sys.stderr)
             return 2
         return _select_from_index(" ".join(arguments[1:]))
     return _open_page(arguments)

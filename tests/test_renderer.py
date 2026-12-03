@@ -3,7 +3,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from qman.renderer import UnsupportedPage, read_page, render_page
+from zman.renderer import UnsupportedPage, read_page, render_page
 
 
 class RenderPageTests(unittest.TestCase):
@@ -45,9 +45,9 @@ show this help
             render_page(".TH SAMPLE 1\ntext \\X'unknown'\n")
 
     def test_project_manpage_uses_supported_macros(self):
-        manpage = Path(__file__).parents[1] / "man" / "qman.1"
+        manpage = Path(__file__).parents[1] / "man" / "zman.1"
         rendered = render_page(manpage.read_text(encoding="iso-8859-1"))
-        self.assertIn("qman, man", rendered)
+        self.assertIn("zman, man", rendered)
         self.assertIn("zotman", rendered)
 
 

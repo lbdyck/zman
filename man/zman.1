@@ -1,33 +1,33 @@
-.TH QMAN 1 "November 2026" "qman-zos 0.1" "User Commands"
+.TH ZMAN 1 "November 2026" "zman 0.1" "User Commands"
 .SH NAME
-qman, man \- view manual pages with a zotman fallback
+zman, man \- view manual pages with a zotman fallback
 .SH SYNOPSIS
 .B man
 [\fIsection\fR] \fIpage\fR
 .br
-.B qman
+.B zman
 [\fB\-m\fR \fIpage\fR | \fB\-k\fR \fIkeyword\fR | \fB\-kw\fR \fIword\fR]
 .br
-.B qman
+.B zman
 [\fIsection\fR] \fIpage\fR
 .br
-.B qman
+.B zman
 \fIpath-to-page\fR
 .br
-.B qman
+.B zman
 .SH DESCRIPTION
-.B qman
+.B zman
 is a lightweight manual-page viewer for z/OS UNIX. It renders plain text and
 a subset of common roff man-page macros.
 .PP
-With no page argument, qman obtains the page list by running
+With no page argument, zman obtains the page list by running
 .B "man -k ."
 It displays the results in a selectable list that can be filtered and searched
 interactively. The
 .B man
 command is an alias for
-.BR qman .
-If a request or page cannot be rendered, qman invokes
+.BR zman .
+If a request or page cannot be rendered, zman invokes
 .B zotman
 with the original arguments.
 .SH OPTIONS
@@ -60,7 +60,7 @@ The interface uses colors when supported by the terminal.
 .SH PAGE LOOKUP
 Page lookup uses
 .B MANPATH
-when set. Otherwise, qman checks
+when set. Otherwise, zman checks
 .IR /usr/share/man ,
 .IR /usr/local/share/man ,
 .IR /usr/man ,
@@ -72,7 +72,7 @@ standard-library codec is available.
 Unsupported requests, missing pages, unsupported roff syntax, and page
 read/decompression errors are passed to
 .BR zotman .
-For page listing, qman tries a separate
+For page listing, zman tries a separate
 .B man
 command with
 .BR \-k ;
@@ -80,7 +80,7 @@ if unavailable or unusable, it tries
 .BR zotman \-k .
 The exit status is the status returned by zotman. If zotman is not on
 .BR PATH ,
-qman reports the error and exits with status 127.
+zman reports the error and exits with status 127.
 .SH INSTALLATION
 Install with the project's
 .B install.py

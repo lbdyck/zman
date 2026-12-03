@@ -1,11 +1,11 @@
-# qman-zos
+# zman
 
 A small, dependency-free Python manual-page viewer for z/OS UNIX. It is an
 independent CLI implementation inspired by [Qman](https://github.com/plp13/qman),
 not a port of its C source or its interactive terminal UI.
 
-The `qman` and `man` commands render plain-text pages and a useful subset of
-roff man-page macros. If a request cannot be handled locally, qman runs
+The `zman` and `man` commands render plain-text pages and a useful subset of
+roff man-page macros. If a request cannot be handled locally, zman runs
 `zotman` with the original arguments. This lets z/OS Open Tools handle pages
 that need its formatter or database.
 
@@ -20,8 +20,8 @@ python3 install.py
 
 The default prefix is `/usr/local`. To install to a user-writable prefix, run
 `python3 install.py --prefix "$HOME/.local"` or set `PREFIX`. The installer
-copies the Python modules, creates executable `qman` and `man` launchers, and
-installs `qman.1`. If `chtag` is available, it tags installed files as
+copies the Python modules, creates executable `zman` and `man` launchers, and
+installs `zman.1`. If `chtag` is available, it tags installed files as
 ISO8859-1. Ensure the prefix's `bin` directory is on `PATH` and `zotman` is on
 `PATH` for fallback handling. For a non-default prefix, include its
 `share/man` directory in `MANPATH` to find the installed page.
@@ -38,10 +38,10 @@ installer reports that `chtag` is missing, tag the installed files manually:
 
 ```sh
 prefix=/usr/local
-for file in "$prefix/bin/qman" "$prefix/bin/man" "$prefix/share/man/man1/qman.1"; do
+for file in "$prefix/bin/zman" "$prefix/bin/man" "$prefix/share/man/man1/zman.1"; do
     chtag -tc ISO8859-1 "$file"
 done
-find "$prefix/lib/qman-zos/qman" -type f -name '*.py' -exec chtag -tc ISO8859-1 {} \;
+find "$prefix/lib/zman/zman" -type f -name '*.py' -exec chtag -tc ISO8859-1 {} \;
 ```
 
 Install the zopen `man-db` package and run `mandb` to index the installed
@@ -56,11 +56,11 @@ man -k printf
 man -kw print
 man printf
 man 1 printf
-qman ./my-command.1
-./src/qman/qmanp.py --version
+zman ./my-command.1
+./src/zman/zmanp.py --version
 ```
 
-With no page, qman runs a separate `man -k .` command and opens an interactive
+With no page, zman runs a separate `man -k .` command and opens an interactive
 list of available pages; it skips its own `man` launcher and tries `zotman -k`
 if the separate command is unavailable or returns unusable output. Use
 `-k keyword` to list pages containing the keyword, or `-kw word` to match a
@@ -76,7 +76,7 @@ Python standard-library codec is available.
 
 Requests that are not supported locally (for example `man -k`) and pages with
 unsupported roff constructs are passed through to `zotman`. If `zotman` is not
-installed, qman prints an error and exits with status 127.
+installed, zman prints an error and exits with status 127.
 
 This initial viewer does not implement Qman's full page navigation, in-page
 search, or hyperlinks.

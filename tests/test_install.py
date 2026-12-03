@@ -25,16 +25,16 @@ class InstallTests(unittest.TestCase):
             )
 
             self.assertEqual(result.returncode, 0, result.stderr)
-            self.assertTrue((prefix / "bin" / "qman").is_file())
+            self.assertTrue((prefix / "bin" / "zman").is_file())
             self.assertTrue((prefix / "bin" / "man").is_file())
             self.assertTrue(
-                (prefix / "lib" / "qman-zos" / "qman" / "qmanp.py").is_file()
+                (prefix / "lib" / "zman" / "zman" / "zmanp.py").is_file()
             )
             self.assertTrue(
-                (prefix / "lib" / "qman-zos" / "qman" / "selection.py").is_file()
+                (prefix / "lib" / "zman" / "zman" / "selection.py").is_file()
             )
             self.assertTrue(
-                (prefix / "share" / "man" / "man1" / "qman.1").is_file()
+                (prefix / "share" / "man" / "man1" / "zman.1").is_file()
             )
 
 
