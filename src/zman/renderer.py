@@ -13,7 +13,7 @@ class UnsupportedPage(ValueError):
 
 
 _INLINE_ESCAPES = re.compile(
-    r"\\(?:f\[[^]]+\]|f.|[mM](?:\[[^]]*\]|.)|s(?:\[[+-]?\d+\]|\(\d{2}|[+-]?\d+)|[\\&\-~ 0eud]|\(.{2}|\[[^]]+\])"
+    r"\\(?:f\[[^]]+\]|f.|[mM](?:\[[^]]*\]|.)|s(?:\[[+-]?\d+\]|\(\d{2}|[+-]?\d+)|[\\&\-~ 0euda]|\(.{2}|\[[^]]+\])"
 )
 _STRING_REFERENCE = re.compile(r"\\\*(?:\((?P<short>.{2})|\[(?P<long>[^]]+)\])")
 _UNKNOWN_ESCAPE = re.compile(r"\\(?:[A-Za-z]|\(.{2}|\[[^]]+\])")
@@ -129,6 +129,12 @@ def read_page(path: Path) -> str:
 
 
 def _inline(text: str, strings: Optional[dict[str, str]] = None) -> str:
+    escaped_backslash = "\ue000"
+    while escaped_backslash in text or (
+        strings and any(escaped_backslash in value for value in strings.values())
+    ):
+        escaped_backslash += "\ue000"
+    text = text.replace(r"\\", escaped_backslash)
     if strings:
         text = _STRING_REFERENCE.sub(
             lambda match: strings.get(
@@ -136,6 +142,7 @@ def _inline(text: str, strings: Optional[dict[str, str]] = None) -> str:
             ),
             text,
         )
+    text = text.replace(r"\\", escaped_backslash)
     text = _strip_roff_control_escapes(text)
 
     def replace(match: re.Match[str]) -> str:
@@ -154,6 +161,8 @@ def _inline(text: str, strings: Optional[dict[str, str]] = None) -> str:
             return " "
         if escape in (r"\u", r"\d"):
             return ""
+        if escape == r"\a":
+            return " "
         if escape == r"\e":
             return "\\"
         if escape == r"\\":
@@ -173,7 +182,7 @@ def _inline(text: str, strings: Optional[dict[str, str]] = None) -> str:
         raise UnsupportedPage(f"unsupported roff escape: {unknown.group(0)}")
     if r"\*" in result:
         raise UnsupportedPage("roff string references are not supported")
-    return result
+    return result.replace(escaped_backslash, "\\")
 
 
 def _roff_condition(condition: str) -> bool:

@@ -72,6 +72,16 @@ after
 
         self.assertEqual(rendered, "before \n after")
 
+    def test_preserves_escaped_roff_backslash(self):
+        rendered = _inline(r"literal \\p and \\a")
+
+        self.assertEqual(rendered, r"literal \p and \a")
+
+    def test_renders_roff_leader_escape_as_spacing(self):
+        rendered = render_page(r".TH SAMPLE 1" + "\n" + r"text before\a after")
+
+        self.assertIn("text before  after", rendered)
+
     def test_strips_roff_device_control_escape(self):
         rendered = render_page(r".TH SAMPLE 1" + "\n" + r"text \X'ps: exec 0' visible")
 
