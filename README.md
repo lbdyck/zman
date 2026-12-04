@@ -23,8 +23,9 @@ The default prefix is `/usr/local`. To install to a user-writable prefix, run
 copies the Python modules, creates executable `zman` and `man` launchers, and
 installs `zman.1`. If `chtag` is available, it tags installed files as
 ISO8859-1. Ensure the prefix's `bin` directory is on `PATH` and `zotman` is on
-`PATH` for fallback handling. For a non-default prefix, include its
-`share/man` directory in `MANPATH` to find the installed page.
+`PATH` for fallback handling. zman automatically searches the installed
+prefix's `share/man` directory; set `MANPATH` to add other manual-page
+locations.
 
 The `man` launcher may replace the usual `man` command when first on `PATH`;
 it invokes `zotman` whenever it cannot render a request.

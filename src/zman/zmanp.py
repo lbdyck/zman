@@ -38,6 +38,9 @@ _SECTION_PATTERN = re.compile(r"^[0-9][A-Za-z0-9]*$")
 def _man_directories(env: dict[str, str]) -> list[Path]:
     configured = env.get("MANPATH")
     roots = configured.split(os.pathsep) if configured else list(_DEFAULT_MANPATH)
+    installed_man = Path(__file__).resolve().parents[3] / "share" / "man"
+    if installed_man.is_dir():
+        roots.insert(0, str(installed_man))
     directories: list[Path] = []
     for root in roots:
         if not root:

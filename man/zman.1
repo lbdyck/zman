@@ -1,4 +1,4 @@
-.TH ZMAN 1 "November 2026" "zman 0.1.10" "User Commands"
+.TH ZMAN 1 "November 2026" "zman 0.1.11" "User Commands"
 .SH NAME
 zman, man \- view manual pages with a zotman fallback
 .SH SYNOPSIS
@@ -83,9 +83,11 @@ references, URLs, email addresses, and existing local paths. Use [ and ] to
 move backward and forward through page history, or s to select a history entry.
 Press h for the complete key reference.
 .SH PAGE LOOKUP
-Page lookup uses
+Page lookup checks the installed prefix and
 .B MANPATH
-when set. Otherwise, zman checks
+when set. If
+.B MANPATH
+is not set, zman also checks
 .IR /usr/share/man ,
 .IR /usr/local/share/man ,
 .IR /usr/man ,

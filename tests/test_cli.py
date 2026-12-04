@@ -49,6 +49,21 @@ class FindPageTests(unittest.TestCase):
             finally:
                 os.chdir(original_directory)
 
+    def test_finds_installed_manpage_without_manpath(self):
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            prefix = Path(temporary_directory)
+            package = prefix / "lib" / "zman" / "zman"
+            man1 = prefix / "share" / "man" / "man1"
+            package.mkdir(parents=True)
+            man1.mkdir(parents=True)
+            module = package / "zmanp.py"
+            module.touch()
+            manual_page = man1 / "zman.1"
+            manual_page.write_text(".TH ZMAN 1\n", encoding="utf-8")
+
+            with patch("zman.zmanp.__file__", str(module)):
+                self.assertEqual(find_page("zman", None, {}), manual_page)
+
 
 class CliTests(unittest.TestCase):
     def test_help_usage_starts_with_zman_command(self):
@@ -71,7 +86,7 @@ class CliTests(unittest.TestCase):
         )
 
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(result.stdout.strip(), "zman 0.1.10")
+        self.assertEqual(result.stdout.strip(), "zman 0.1.11")
 
     def test_unsupported_page_is_passed_to_zotman(self):
         with tempfile.TemporaryDirectory() as temporary_directory:

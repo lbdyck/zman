@@ -13,7 +13,7 @@ class UnsupportedPage(ValueError):
 
 
 _INLINE_ESCAPES = re.compile(
-    r"\\(?:f\[[^]]+\]|f.|[mM](?:\[[^]]*\]|.)|s(?:\[[+-]?\d+\]|\(\d{2}|[+-]?\d+)|[\\&\-~ 0e]|\(.{2}|\[[^]]+\])"
+    r"\\(?:f\[[^]]+\]|f.|[mM](?:\[[^]]*\]|.)|s(?:\[[+-]?\d+\]|\(\d{2}|[+-]?\d+)|[\\&\-~ 0eud]|\(.{2}|\[[^]]+\])"
 )
 _STRING_REFERENCE = re.compile(r"\\\*(?:\((?P<short>.{2})|\[(?P<long>[^]]+)\])")
 _UNKNOWN_ESCAPE = re.compile(r"\\(?:[A-Za-z]|\(.{2}|\[[^]]+\])")
@@ -101,6 +101,8 @@ def _inline(text: str, strings: Optional[dict[str, str]] = None) -> str:
             return "-"
         if escape in (r"\ ", r"\~", r"\0"):
             return " "
+        if escape in (r"\u", r"\d"):
+            return ""
         if escape == r"\e":
             return "\\"
         if escape == r"\\":

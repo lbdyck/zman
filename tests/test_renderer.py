@@ -40,6 +40,11 @@ text \s-2small\s0, \s[+2]large\s[-2], and \s(10legacy\s0.
 
         self.assertIn("text small, large, and legacy.", rendered)
 
+    def test_strips_roff_vertical_motion_escapes(self):
+        rendered = render_page(r".TH SAMPLE 1" + "\n" + r"text \uup\d normal" + "\n")
+
+        self.assertIn("text up normal", rendered)
+
     def test_renders_hyperlink_macros_for_page_viewer(self):
         rendered = render_page(
             ".TH LINKS 1\n"
