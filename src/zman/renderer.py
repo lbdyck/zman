@@ -13,7 +13,7 @@ class UnsupportedPage(ValueError):
 
 
 _INLINE_ESCAPES = re.compile(
-    r"\\(?:f\[[^]]+\]|f.|[mM](?:\[[^]]*\]|.)|s(?:\[[+-]?\d+\]|\(\d{2}|[+-]?\d+)|[\\&\-~ 0eud]|\(.{2}|\[[^]]+\])"
+    r"\\(?:f\[[^]]+\]|f.|[mM](?:\[[^]]*\]|.)|s(?:\[[+-]?\d+\]|\(\d{2}|[+-]?\d+)|[\\&\-~ 0eudp]|\(.{2}|\[[^]]+\])"
 )
 _STRING_REFERENCE = re.compile(r"\\\*(?:\((?P<short>.{2})|\[(?P<long>[^]]+)\])")
 _UNKNOWN_ESCAPE = re.compile(r"\\(?:[A-Za-z]|\(.{2}|\[[^]]+\])")
@@ -33,7 +33,7 @@ _SUPPORTED_MACROS = _MACROS_WITH_TEXT | {
     "nf", "fi", "RS", "RE", "EX", "EE", "Xr", "UR", "UE", "Lk", "Mt", "Pa",
     "ad", "na", "hy", "nh", "in", "ti", "ft", "IX", "URL", "MT", "ME",
     "HP", "de", "de1", "am", "am1", "ig", "..", "if", "ie", "el", "ds",
-    "as", "rm", "rr", "nr", "tr",
+    "as", "pc", "rm", "rr", "nr", "tr",
 }
 
 
@@ -150,6 +150,8 @@ def _inline(text: str, strings: Optional[dict[str, str]] = None) -> str:
             return " "
         if escape in (r"\u", r"\d"):
             return ""
+        if escape == r"\p":
+            return "\n"
         if escape == r"\e":
             return "\\"
         if escape == r"\\":
@@ -312,7 +314,7 @@ def render_page(text: str) -> str:
                         else _inline(value, strings)
                     )
                 continue
-            if macro in {"rm", "rr", "nr", "tr"}:
+            if macro in {"pc", "rm", "rr", "nr", "tr"}:
                 continue
             if macro in {"TH", "nf", "fi", "EX", "EE"}:
                 continue

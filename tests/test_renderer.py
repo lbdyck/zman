@@ -62,6 +62,17 @@ after
 
         self.assertIn("text beforeafter", rendered)
 
+    def test_renders_roff_break_escape_as_a_line_break(self):
+        rendered = render_page(".TH SAMPLE 1\ntext before\\p after\n")
+
+        self.assertIn("text before\n after", rendered)
+
+    def test_ignores_roff_page_number_character_request(self):
+        rendered = render_page(".TH SAMPLE 1\n.pc %\n.SH NAME\nsample - example\n")
+
+        self.assertIn("NAME", rendered)
+        self.assertIn("sample - example", rendered)
+
     def test_renders_only_active_roff_conditional_blocks(self):
         page = r""".TH SAMPLE 1
 .if n \{
