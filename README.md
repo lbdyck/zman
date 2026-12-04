@@ -109,7 +109,9 @@ Page lookup searches the installed prefix's man directories and any paths in
 `MANPATH`. If `MANPATH` is not set, it also checks `/usr/share/man`,
 `/usr/local/share/man`, `/usr/man`, and `/usr/local/man`. Plain, gzip, bzip2,
 and xz-compressed pages are supported when the corresponding Python
-standard-library codec is available.
+standard-library codec is available. If a page is not found in those
+locations, zman asks a separate `man` command for its local path and still
+renders the page in zman's viewer.
 
 Missing pages and unsupported roff constructs are reported by zman. Use
 `--zotman` to delegate a page request explicitly. For page listings, zman still

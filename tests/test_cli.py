@@ -69,6 +69,28 @@ class FindPageTests(unittest.TestCase):
                 self.assertEqual(find_page("zman", None, {}), zman_page)
                 self.assertEqual(find_page("printf", None, {}), printf_page)
 
+    def test_uses_man_database_to_find_page_outside_scanned_roots(self):
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            page = Path(temporary_directory) / "printf.1.gz"
+            page.touch()
+            with patch("zman.zmanp._find_external_man", return_value="/usr/bin/man"):
+                with patch("zman.zmanp.subprocess.run") as run:
+                    run.return_value = subprocess.CompletedProcess(
+                        ["/usr/bin/man", "-w", "printf"],
+                        0,
+                        stdout=f"{page}\n",
+                        stderr="",
+                    )
+                    self.assertEqual(find_page("printf", None, {}), page)
+
+            run.assert_called_once_with(
+                ["/usr/bin/man", "-w", "printf"],
+                check=False,
+                capture_output=True,
+                text=True,
+                env=os.environ,
+            )
+
 
 class CliTests(unittest.TestCase):
     def test_help_usage_starts_with_zman_command(self):
@@ -92,7 +114,7 @@ class CliTests(unittest.TestCase):
         )
 
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(result.stdout.strip(), "zman 0.1.15")
+        self.assertEqual(result.stdout.strip(), "zman 0.1.16")
 
     def test_unsupported_page_does_not_fall_back_by_default(self):
         with tempfile.TemporaryDirectory() as temporary_directory:

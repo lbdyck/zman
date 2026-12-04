@@ -166,7 +166,9 @@ def find_page(name: str, section: Optional[str], env: Mapping[str, str]) -> Opti
                         break
         except OSError:
             continue
-    return sorted(candidates, key=lambda path: (path.suffix, str(path)))[0] if candidates else None
+    if candidates:
+        return sorted(candidates, key=lambda path: (path.suffix, str(path)))[0]
+    return _find_page_with_man(name, section, env)
 
 
 def _requested_page(arguments: list[str]) -> Optional[tuple[str, Optional[str]]]:
@@ -223,6 +225,38 @@ def _find_external_man() -> Optional[str]:
         if os.name != "nt" and not os.access(candidate, os.X_OK):
             continue
         return str(candidate)
+    return None
+
+
+def _find_page_with_man(
+    name: str, section: Optional[str], env: Mapping[str, str]
+) -> Optional[Path]:
+    man = _find_external_man()
+    if man is None:
+        return None
+    command = [man, "-w"]
+    if section is not None:
+        command.append(section)
+    command.append(name)
+    try:
+        result = subprocess.run(
+            command,
+            check=False,
+            capture_output=True,
+            text=True,
+            env={**os.environ, **env},
+        )
+    except OSError as exc:
+        print(f"zman: unable to ask {man} for page location: {exc}", file=sys.stderr)
+        return None
+    if result.returncode != 0:
+        if result.stderr.strip():
+            print(f"zman: {result.stderr.strip()}", file=sys.stderr)
+        return None
+    for location in result.stdout.splitlines():
+        path = Path(location.strip())
+        if path.is_file():
+            return path
     return None
 
 

@@ -1,4 +1,4 @@
-.TH ZMAN 1 "December 2026" "zman 0.1.15" "User Commands"
+.TH ZMAN 1 "December 2026" "zman 0.1.16" "User Commands"
 .SH NAME
 zman, man \- view manual pages with local viewer and optional zotman delegation
 .SH SYNOPSIS
@@ -100,6 +100,9 @@ and
 .IR /usr/local/man .
 Plain, gzip, bzip2, and xz-compressed pages are supported when the Python
 standard-library codec is available.
+If a page is not found directly, zman asks a separate
+.B man
+command for its local path and displays that file in zman's viewer.
 .SH FALLBACK
 Missing pages, unsupported roff syntax, and page read/decompression errors are
 reported by zman. Use

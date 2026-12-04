@@ -53,6 +53,15 @@ text before\h'2n'after and\h'-\w'\fBword\fR'u'next
 
         self.assertIn("text beforeafter andnext", rendered)
 
+    def test_joins_roff_continued_input_lines(self):
+        page = r""".TH SAMPLE 1
+text before\c
+after
+"""
+        rendered = render_page(page)
+
+        self.assertIn("text beforeafter", rendered)
+
     def test_renders_only_active_roff_conditional_blocks(self):
         page = r""".TH SAMPLE 1
 .if n \{

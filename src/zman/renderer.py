@@ -190,15 +190,48 @@ def _arguments(text: str) -> str:
     return text.strip().strip('"')
 
 
+def _continued_line_start(line: str) -> Optional[int]:
+    line = line.rstrip()
+    if not line.endswith(r"\c"):
+        return None
+    index = len(line) - 2
+    backslashes = 0
+    while index >= 0 and line[index] == "\\":
+        backslashes += 1
+        index -= 1
+    return len(line) - 2 if backslashes % 2 else None
+
+
+def _join_continued_lines(text: str) -> list[str]:
+    lines: list[str] = []
+    pending = ""
+    continuing = False
+    for line in text.splitlines():
+        if continuing:
+            line = pending + line
+            pending = ""
+            continuing = False
+        end = _continued_line_start(line)
+        if end is not None:
+            pending = line[:end]
+            continuing = True
+        else:
+            lines.append(line)
+    if continuing:
+        lines.append(pending)
+    return lines
+
+
 def render_page(text: str) -> str:
     """Render a plain-text page or common man macros to terminal-friendly text."""
     text = text.replace("\r\n", "\n").replace("\r", "\n").replace("\x85", "\n")
     if not text.strip():
         raise UnsupportedPage("the manual page is empty")
+    lines = _join_continued_lines(text)
 
     # Cat pages use backspace overstrikes for emphasis; keep the visible glyph.
-    if not any(line.startswith((".", "'")) for line in text.splitlines()):
-        plain = re.sub(r".\x08", "", text)
+    if not any(line.startswith((".", "'")) for line in lines):
+        plain = re.sub(r".\x08", "", "\n".join(lines))
         plain = plain.replace("\x08", "")
         return plain.rstrip() + "\n"
 
@@ -209,7 +242,7 @@ def render_page(text: str) -> str:
     previous_condition: Optional[bool] = None
     skipping_definition = False
     conditional_blocks: list[bool] = []
-    for line in text.splitlines():
+    for line in lines:
         if skipping_definition:
             if line.strip() == "..":
                 skipping_definition = False
