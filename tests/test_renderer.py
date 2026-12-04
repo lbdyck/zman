@@ -55,7 +55,33 @@ show this help
 
     def test_rejects_unknown_roff_macro_for_fallback(self):
         with self.assertRaisesRegex(UnsupportedPage, "unsupported roff macro"):
-            render_page(".TH SAMPLE 1\n.de custom\n")
+            render_page(".TH SAMPLE 1\n.custom macro\n")
+
+    def test_handles_generated_manpage_conditionals_and_definitions(self):
+        page = r""".ie \n(.g .ds Aq \(aq
+.el .ds Aq '
+.\" generated roff comment
+.nh
+.ad l
+.de1 IGNORE
+.B hidden
+..
+.TH SAMPLE 1
+.SH NAME
+sample \- the user's \*(Aqtool\*(Aq
+.if n .sp
+Visible text.
+"""
+
+        rendered = render_page(page)
+
+        self.assertIn("sample - the user's 'tool'", rendered)
+        self.assertIn("Visible text.", rendered)
+        self.assertNotIn("hidden", rendered)
+
+    def test_rejects_unknown_roff_condition_for_fallback(self):
+        with self.assertRaisesRegex(UnsupportedPage, "unsupported roff condition"):
+            render_page(".TH SAMPLE 1\n.if v .B conditional text\n")
 
     def test_rejects_unknown_roff_escape_for_fallback(self):
         with self.assertRaisesRegex(UnsupportedPage, "unsupported roff escape"):

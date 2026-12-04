@@ -5,6 +5,7 @@ from __future__ import annotations
 import gzip
 import re
 from pathlib import Path
+from typing import Optional
 
 
 class UnsupportedPage(ValueError):
@@ -14,12 +15,14 @@ class UnsupportedPage(ValueError):
 _INLINE_ESCAPES = re.compile(
     r"\\(?:f\[[^]]+\]|f.|[\\&\-~ 0e]|\(.{2}|\[[^]]+\])"
 )
+_STRING_REFERENCE = re.compile(r"\\\*(?:\((?P<short>.{2})|\[(?P<long>[^]]+)\])")
 _UNKNOWN_ESCAPE = re.compile(r"\\(?:[A-Za-z]|\(.{2}|\[[^]]+\])")
 _NAMED_CHARS = {
     "em": "\u2014",
     "en": "\u2013",
     "bu": "*",
     "co": "(C)",
+    "aq": "'",
     "lq": '"',
     "rq": '"',
 }
@@ -27,6 +30,9 @@ _MACROS_WITH_TEXT = {"B", "I", "SM", "SB", "BR", "BI", "IR", "RB", "RI"}
 _SUPPORTED_MACROS = _MACROS_WITH_TEXT | {
     "TH", "SH", "SS", "P", "PP", "LP", "TP", "IP", "br", "sp",
     "nf", "fi", "RS", "RE", "EX", "EE", "Xr", "UR", "UE", "Lk", "Mt", "Pa",
+    "ad", "na", "hy", "nh", "in", "ti", "ft", "IX", "URL", "MT", "ME",
+    "HP", "de", "de1", "am", "am1", "ig", "..", "if", "ie", "el", "ds",
+    "as", "rm", "rr", "nr", "tr",
 }
 
 
@@ -72,7 +78,15 @@ def read_page(path: Path) -> str:
     return _decode_page(data)
 
 
-def _inline(text: str) -> str:
+def _inline(text: str, strings: Optional[dict[str, str]] = None) -> str:
+    if strings:
+        text = _STRING_REFERENCE.sub(
+            lambda match: strings.get(
+                match.group("short") or match.group("long"), match.group(0)
+            ),
+            text,
+        )
+
     def replace(match: re.Match[str]) -> str:
         escape = match.group(0)
         if escape.startswith(r"\f"):
@@ -105,6 +119,20 @@ def _inline(text: str) -> str:
     return result
 
 
+def _roff_condition(condition: str) -> bool:
+    negate = condition.startswith("!")
+    value = condition[1:] if negate else condition
+    if value in {"n", r"\n(.i"}:  # zman renders for a terminal device
+        result = True
+    elif value in {"t", r"\n(.g", "0"}:
+        result = False
+    elif value == "1":
+        result = True
+    else:
+        raise UnsupportedPage(f"unsupported roff condition: {condition}")
+    return not result if negate else result
+
+
 def _arguments(text: str) -> str:
     return text.strip().strip('"')
 
@@ -124,7 +152,14 @@ def render_page(text: str) -> str:
     output: list[str] = []
     indent = 0
     pending_tag = False
+    strings: dict[str, str] = {}
+    previous_condition: Optional[bool] = None
+    skipping_definition = False
     for line in text.splitlines():
+        if skipping_definition:
+            if line.strip() == "..":
+                skipping_definition = False
+            continue
         if line.startswith((".", "'")):
             command = line[1:].strip()
             if not command:
@@ -133,9 +168,48 @@ def render_page(text: str) -> str:
             parts = command.split(None, 1)
             macro = parts[0]
             argument = parts[1] if len(parts) == 2 else ""
+            if macro == r"\"":
+                continue
+            if macro in {"de", "de1", "am", "am1", "ig"}:
+                skipping_definition = True
+                continue
+            if macro in {"if", "ie", "el"}:
+                conditional = argument.split(None, 1)
+                if macro == "el":
+                    should_render = previous_condition is False
+                    previous_condition = None
+                    action = argument
+                else:
+                    if not conditional:
+                        continue
+                    should_render = _roff_condition(conditional[0])
+                    action = conditional[1] if len(conditional) > 1 else ""
+                    previous_condition = should_render if macro == "ie" else None
+                if not should_render or not action:
+                    continue
+                if action.startswith((".", "'")):
+                    command = action[1:].strip()
+                    parts = command.split(None, 1)
+                    macro = parts[0]
+                    argument = parts[1] if len(parts) == 2 else ""
+                else:
+                    output.append(_inline(action, strings))
+                    continue
             if macro not in _SUPPORTED_MACROS:
                 raise UnsupportedPage(f"unsupported roff macro: .{macro}")
 
+            if macro in {"ds", "as"}:
+                definition = argument.split(None, 1)
+                if len(definition) == 2:
+                    name, value = definition
+                    strings[name] = (
+                        strings.get(name, "") + _inline(value, strings)
+                        if macro == "as"
+                        else _inline(value, strings)
+                    )
+                continue
+            if macro in {"rm", "rr", "nr", "tr"}:
+                continue
             if macro in {"TH", "nf", "fi", "EX", "EE"}:
                 continue
             if macro == "Xr":
@@ -152,24 +226,24 @@ def render_page(text: str) -> str:
                     output.append(
                         f"{link[1]} ({link[0]})" if len(link) > 1 else link[0]
                     )
-            elif macro in {"Mt", "Pa"}:
-                value = _inline(_arguments(argument))
+            elif macro in {"Mt", "Pa", "URL", "MT"}:
+                value = _inline(_arguments(argument), strings)
                 if value:
                     output.append(value)
             elif macro == "UE":
                 continue
             if macro in {"SH", "SS"}:
-                heading = _inline(_arguments(argument))
+                heading = _inline(_arguments(argument), strings)
                 if output and output[-1]:
                     output.append("")
                 output.extend((heading.upper(), ""))
-            elif macro in {"P", "PP", "LP", "sp", "br"}:
+            elif macro in {"P", "PP", "LP", "sp", "br", "HP"}:
                 if output and output[-1]:
                     output.append("")
             elif macro == "TP":
                 pending_tag = True
             elif macro == "IP":
-                label = _inline(_arguments(argument))
+                label = _inline(_arguments(argument), strings)
                 if label:
                     output.append(f"{' ' * (indent * 4)}{label}")
                 pending_tag = True
@@ -178,12 +252,12 @@ def render_page(text: str) -> str:
             elif macro == "RE":
                 indent = max(0, indent - 1)
             elif macro in _MACROS_WITH_TEXT:
-                value = _inline(_arguments(argument))
+                value = _inline(_arguments(argument), strings)
                 if value:
                     output.append(f"{' ' * (indent * 4)}{value}")
             continue
 
-        value = _inline(line)
+        value = _inline(line, strings)
         if pending_tag:
             output.append(f"{' ' * (indent * 4)}{value}")
             pending_tag = False

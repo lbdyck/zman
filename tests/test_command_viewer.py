@@ -84,6 +84,12 @@ class CommandScreenTests(unittest.TestCase):
 
         self.assertEqual(result, ["echo"])
         self.assertTrue(
+            any(
+                frame.get((0, 0), "").startswith("c/F2: command")
+                for frame in screen.frames
+            )
+        )
+        self.assertTrue(
             any(frame.get((0, 9)) == "echo" for frame in screen.frames)
         )
         self.assertTrue(any(frame.get((3, 0)) == "line 0" for frame in screen.frames))

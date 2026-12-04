@@ -326,7 +326,8 @@ def _draw(
             attributes["header"],
         )
         instructions = (
-            f"Tab: focus link  Enter: open link  [{history_position + 1}/{history_length}]"
+            f"c/F2: build command  Tab: links  Enter: open  "
+            f"[{history_position + 1}/{history_length}]"
         )
         page_top = 2
         page_height = max(1, height - 4)
@@ -407,7 +408,7 @@ def _draw(
     footer = (
         "Enter: confirm  Esc: return  Left/Right: edit  Ctrl+U: clear"
         if command_mode
-        else "Tab: next link  Enter: open  [ / ]: history  q/Esc: close"
+        else "c/F2: build command  Tab: link  Enter: open  q/Esc: close"
     )
     _write(screen, height - 1, 0, footer, width - 1, attributes["header"])
     screen.refresh()
