@@ -23,8 +23,8 @@ copies the Python modules, creates executable `zman` and `man` launchers, and
 installs `zman.1`. If `chtag` is available, it tags installed files as
 ISO8859-1. Ensure the prefix's `bin` directory is on `PATH` and `zotman` is on
 `PATH` for explicit delegation and keyword indexing. zman automatically
-searches the installed prefix's `share/man` directory; set `MANPATH` to add
-other manual-page locations.
+searches the installed prefix's `share/man` and the adjacent `share/man`
+directory; set `MANPATH` to add other manual-page locations.
 
 The `man` launcher may replace the usual `man` command when first on `PATH`;
 it uses zman's local viewer by default.
@@ -105,10 +105,11 @@ The page list supports type-to-filter, `/` to find, Ctrl+N/Ctrl+P to move
 between matches, and F1 for an interactive tutorial. The interface uses
 terminal colors when available and falls back to monochrome attributes.
 
-Page lookup uses `MANPATH` when set, then checks the common locations
-`/usr/share/man`, `/usr/local/share/man`, `/usr/man`, and `/usr/local/man`.
-Plain, gzip, bzip2, and xz-compressed pages are supported when the corresponding
-Python standard-library codec is available.
+Page lookup searches the installed prefix's man directories and any paths in
+`MANPATH`. If `MANPATH` is not set, it also checks `/usr/share/man`,
+`/usr/local/share/man`, `/usr/man`, and `/usr/local/man`. Plain, gzip, bzip2,
+and xz-compressed pages are supported when the corresponding Python
+standard-library codec is available.
 
 Missing pages and unsupported roff constructs are reported by zman. Use
 `--zotman` to delegate a page request explicitly. For page listings, zman still

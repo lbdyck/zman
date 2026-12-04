@@ -161,6 +161,7 @@ def render_page(text: str) -> str:
     strings: dict[str, str] = {}
     previous_condition: Optional[bool] = None
     skipping_definition = False
+    conditional_blocks: list[bool] = []
     for line in text.splitlines():
         if skipping_definition:
             if line.strip() == "..":
@@ -174,23 +175,38 @@ def render_page(text: str) -> str:
             parts = command.split(None, 1)
             macro = parts[0]
             argument = parts[1] if len(parts) == 2 else ""
+            if macro == r"\}":
+                if conditional_blocks:
+                    conditional_blocks.pop()
+                continue
+            if macro == r"\{":
+                conditional_blocks.append(all(conditional_blocks))
+                continue
             if macro == r"\"":
                 continue
             if macro in {"de", "de1", "am", "am1", "ig"}:
                 skipping_definition = True
                 continue
             if macro in {"if", "ie", "el"}:
+                parent_active = all(conditional_blocks)
                 conditional = argument.split(None, 1)
                 if macro == "el":
-                    should_render = previous_condition is False
+                    should_render = parent_active and previous_condition is False
                     previous_condition = None
                     action = argument
                 else:
                     if not conditional:
                         continue
-                    should_render = _roff_condition(conditional[0])
                     action = conditional[1] if len(conditional) > 1 else ""
+                    should_render = (
+                        _roff_condition(conditional[0]) if parent_active else False
+                    )
                     previous_condition = should_render if macro == "ie" else None
+                if action.startswith(r"\{"):
+                    conditional_blocks.append(should_render)
+                    continue
+                if not parent_active:
+                    continue
                 if not should_render or not action:
                     continue
                 if action.startswith((".", "'")):
@@ -201,6 +217,8 @@ def render_page(text: str) -> str:
                 else:
                     output.append(_inline(action, strings))
                     continue
+            if not all(conditional_blocks):
+                continue
             if macro not in _SUPPORTED_MACROS:
                 raise UnsupportedPage(f"unsupported roff macro: .{macro}")
 
@@ -263,6 +281,8 @@ def render_page(text: str) -> str:
                     output.append(f"{' ' * (indent * 4)}{value}")
             continue
 
+        if not all(conditional_blocks):
+            continue
         value = _inline(line, strings)
         if pending_tag:
             output.append(f"{' ' * (indent * 4)}{value}")
@@ -272,6 +292,8 @@ def render_page(text: str) -> str:
         elif output and output[-1]:
             output.append("")
 
+    if conditional_blocks:
+        raise UnsupportedPage("unterminated roff conditional block")
     rendered = "\n".join(output).rstrip()
     if not rendered:
         raise UnsupportedPage("the manual page contains no printable text")

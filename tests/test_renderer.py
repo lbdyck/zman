@@ -45,6 +45,20 @@ text \s-2small\s0, \s[+2]large\s[-2], and \s(10legacy\s0.
 
         self.assertIn("text up normal", rendered)
 
+    def test_renders_only_active_roff_conditional_blocks(self):
+        page = r""".TH SAMPLE 1
+.if n \{
+.B terminal text
+.\}
+.if t \{
+.B typesetter text
+.\}
+"""
+        rendered = render_page(page)
+
+        self.assertIn("terminal text", rendered)
+        self.assertNotIn("typesetter text", rendered)
+
     def test_renders_hyperlink_macros_for_page_viewer(self):
         rendered = render_page(
             ".TH LINKS 1\n"

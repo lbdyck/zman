@@ -49,20 +49,25 @@ class FindPageTests(unittest.TestCase):
             finally:
                 os.chdir(original_directory)
 
-    def test_finds_installed_manpage_without_manpath(self):
+    def test_finds_installed_and_sibling_manpages_without_manpath(self):
         with tempfile.TemporaryDirectory() as temporary_directory:
-            prefix = Path(temporary_directory)
+            prefix = Path(temporary_directory) / "zopen" / "usr" / "local"
             package = prefix / "lib" / "zman" / "zman"
-            man1 = prefix / "share" / "man" / "man1"
+            installed_man1 = prefix / "share" / "man" / "man1"
+            sibling_man1 = prefix.parent / "share" / "man" / "man1"
             package.mkdir(parents=True)
-            man1.mkdir(parents=True)
+            installed_man1.mkdir(parents=True)
+            sibling_man1.mkdir(parents=True)
             module = package / "zmanp.py"
             module.touch()
-            manual_page = man1 / "zman.1"
-            manual_page.write_text(".TH ZMAN 1\n", encoding="utf-8")
+            zman_page = installed_man1 / "zman.1"
+            printf_page = sibling_man1 / "printf.1"
+            zman_page.write_text(".TH ZMAN 1\n", encoding="utf-8")
+            printf_page.write_text(".TH PRINTF 1\n", encoding="utf-8")
 
             with patch("zman.zmanp.__file__", str(module)):
-                self.assertEqual(find_page("zman", None, {}), manual_page)
+                self.assertEqual(find_page("zman", None, {}), zman_page)
+                self.assertEqual(find_page("printf", None, {}), printf_page)
 
 
 class CliTests(unittest.TestCase):
@@ -87,7 +92,7 @@ class CliTests(unittest.TestCase):
         )
 
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(result.stdout.strip(), "zman 0.1.13")
+        self.assertEqual(result.stdout.strip(), "zman 0.1.14")
 
     def test_unsupported_page_does_not_fall_back_by_default(self):
         with tempfile.TemporaryDirectory() as temporary_directory:
