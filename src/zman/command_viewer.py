@@ -321,12 +321,12 @@ def _draw(
             screen,
             0,
             0,
-            f"c/F2: command | {page.title} | /: search | t: contents | h: help",
+            f"c: Build command (F2) | {page.title} | /: search | t: contents | h: help",
             width - 1,
             attributes["header"],
         )
         instructions = (
-            f"c/F2: build command  Tab: links  Enter: open  "
+            f"c: build command (F2)  Tab: links  Enter: open  "
             f"[{history_position + 1}/{history_length}]"
         )
         page_top = 2
@@ -408,7 +408,7 @@ def _draw(
     footer = (
         "Enter: confirm  Esc: return  Left/Right: edit  Ctrl+U: clear"
         if command_mode
-        else "c/F2: build command  Tab: link  Enter: open  q/Esc: close"
+        else "c: build command (F2)  Tab: link  Enter: open  q/Esc: close"
     )
     _write(screen, height - 1, 0, footer, width - 1, attributes["header"])
     screen.refresh()

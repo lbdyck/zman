@@ -43,17 +43,23 @@ def _man_directories(env: dict[str, str]) -> list[Path]:
         if not root:
             continue
         path = Path(root)
-        if path.name.startswith("man") and path.is_dir():
+        section = path.name[3:] if path.name.startswith("man") else ""
+        if _SECTION_PATTERN.fullmatch(section) and path.is_dir():
             directories.append(path)
             continue
         try:
             children = sorted(
                 child for child in path.iterdir()
-                if child.is_dir() and child.name.startswith("man")
+                if child.is_dir()
+                and child.name.startswith("man")
+                and _SECTION_PATTERN.fullmatch(child.name[3:])
             )
         except OSError:
             continue
-        directories.extend(children)
+        if children:
+            directories.extend(children)
+        elif path.name == "man" and path.is_dir():
+            directories.append(path)
     return directories
 
 
@@ -119,8 +125,15 @@ def _local_apropos_pages(keyword: str) -> list[ManPage]:
 
 def find_page(name: str, section: Optional[str], env: Mapping[str, str]) -> Optional[Path]:
     """Find a page using MANPATH and standard man-directory layouts."""
-    direct_path = Path(name)
-    if direct_path.is_file():
+    direct_path = Path(name).expanduser()
+    explicit_path = (
+        direct_path.is_absolute()
+        or "/" in name
+        or "\\" in name
+        or name.startswith("~")
+        or bool(direct_path.suffix)
+    )
+    if explicit_path and direct_path.is_file():
         return direct_path
 
     if section is None:
@@ -178,6 +191,7 @@ def _fallback(arguments: list[str], reason: Optional[str] = None) -> int:
 def _usage() -> str:
     return (
         "Usage: man [section] page\n"
+        "       zman -v, --view [section] page\n"
         "       zman -m page\n"
         "       zman -k keyword\n"
         "       zman -kw word\n"
@@ -185,7 +199,7 @@ def _usage() -> str:
         "       zman path-to-page\n"
         "       zman\n"
         "With no page, zman lists the results of man -k .\n"
-        "Unsupported requests and pages are passed to zotman.\n"
+        "Unsupported requests and pages are passed to zotman unless -v is used.\n"
     )
 
 
@@ -291,19 +305,28 @@ def _load_linked_page(
     return title, rendered
 
 
-def _open_page(arguments: list[str]) -> int:
+def _open_page(arguments: list[str], *, force_local: bool = False) -> int:
     request = _requested_page(arguments)
     if request is None:
+        if force_local:
+            print("zman: request is not supported by the local viewer", file=sys.stderr)
+            return 2
         return _fallback(arguments, "request is not supported locally")
 
     page_name, section = request
     page_path = find_page(page_name, section, os.environ)
     if page_path is None:
+        if force_local:
+            print(f"zman: manual page not found locally: {page_name}", file=sys.stderr)
+            return 1
         return _fallback(arguments)
 
     try:
         rendered = render_page(read_page(page_path))
     except (OSError, UnsupportedPage) as exc:
+        if force_local:
+            print(f"zman: cannot process {page_path}: {exc}", file=sys.stderr)
+            return 1
         return _fallback(arguments, f"cannot process {page_path}: {exc}")
 
     try:
@@ -328,6 +351,12 @@ def main(argv: Optional[list[str]] = None) -> int:
 
     if not arguments:
         return _select_from_index(".")
+    if arguments[0] in ("-v", "--view"):
+        page_arguments = arguments[1:]
+        if _requested_page(page_arguments) is None:
+            print("zman: -v requires [section] page or a page path", file=sys.stderr)
+            return 2
+        return _open_page(page_arguments, force_local=True)
     if arguments[0] in ("-m", "--manpage"):
         if len(arguments) != 2:
             print("zman: -m requires one manual page name", file=sys.stderr)

@@ -28,6 +28,27 @@ class FindPageTests(unittest.TestCase):
             self.assertEqual(find_page("sample", "3", env), page3)
             self.assertEqual(find_page("sample", None, env), page1)
 
+    def test_page_name_prefers_manpath_over_same_named_working_file(self):
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            root = Path(temporary_directory)
+            working_directory = root / "work"
+            man1 = root / "man" / "man1"
+            working_directory.mkdir()
+            man1.mkdir(parents=True)
+            local_file = working_directory / "zman"
+            manual_page = man1 / "zman.1"
+            local_file.write_text("#!/bin/sh\n", encoding="utf-8")
+            manual_page.write_text(".TH ZMAN 1\n", encoding="utf-8")
+            original_directory = Path.cwd()
+
+            try:
+                os.chdir(working_directory)
+                env = {"MANPATH": str(root / "man")}
+                self.assertEqual(find_page("zman", None, env), manual_page)
+                self.assertEqual(find_page("./zman", None, env), Path("zman"))
+            finally:
+                os.chdir(original_directory)
+
 
 class CliTests(unittest.TestCase):
     def test_zmanp_runs_as_a_script_from_its_package_directory(self):
@@ -42,7 +63,7 @@ class CliTests(unittest.TestCase):
         )
 
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(result.stdout.strip(), "zman 0.1.1")
+        self.assertEqual(result.stdout.strip(), "zman 0.1.3")
 
     def test_unsupported_page_is_passed_to_zotman(self):
         with tempfile.TemporaryDirectory() as temporary_directory:
@@ -150,6 +171,52 @@ class CliTests(unittest.TestCase):
             view.call_args.args[:2],
             ("NAME\n\nsample - example\n", "sample"),
         )
+
+    def test_view_option_uses_local_viewer_for_page_and_section(self):
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            man1 = Path(temporary_directory) / "man1"
+            man1.mkdir()
+            (man1 / "sample.1").write_text(
+                ".TH SAMPLE 1\n.SH NAME\nsample - example\n", encoding="utf-8"
+            )
+            with patch.dict(os.environ, {"MANPATH": temporary_directory}):
+                with patch("zman.zmanp._fallback") as fallback:
+                    with patch("zman.zmanp.view_page", return_value=None) as view:
+                        result = main(["-v", "1", "sample"])
+
+        self.assertEqual(result, 0)
+        view.assert_called_once()
+        self.assertEqual(view.call_args.args[1], "sample(1)")
+        fallback.assert_not_called()
+
+    def test_view_option_does_not_fall_back_for_missing_page(self):
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            stderr = io.StringIO()
+            with patch.dict(os.environ, {"MANPATH": temporary_directory}):
+                with patch("zman.zmanp._fallback") as fallback:
+                    with contextlib.redirect_stderr(stderr):
+                        result = main(["-v", "missing"])
+
+        self.assertEqual(result, 1)
+        self.assertIn("manual page not found locally", stderr.getvalue())
+        fallback.assert_not_called()
+
+    def test_view_option_does_not_fall_back_for_unsupported_page(self):
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            man1 = Path(temporary_directory) / "man1"
+            man1.mkdir()
+            (man1 / "sample.1").write_text(
+                ".TH SAMPLE 1\n.UNKNOWN syntax\n", encoding="utf-8"
+            )
+            stderr = io.StringIO()
+            with patch.dict(os.environ, {"MANPATH": temporary_directory}):
+                with patch("zman.zmanp._fallback") as fallback:
+                    with contextlib.redirect_stderr(stderr):
+                        result = main(["-v", "sample"])
+
+        self.assertEqual(result, 1)
+        self.assertIn("cannot process", stderr.getvalue())
+        fallback.assert_not_called()
 
     def test_viewer_runs_only_the_selected_command(self):
         with tempfile.TemporaryDirectory() as temporary_directory:

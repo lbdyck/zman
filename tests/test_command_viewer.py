@@ -85,7 +85,7 @@ class CommandScreenTests(unittest.TestCase):
         self.assertEqual(result, ["echo"])
         self.assertTrue(
             any(
-                frame.get((0, 0), "").startswith("c/F2: command")
+                frame.get((0, 0), "").startswith("c: Build command")
                 for frame in screen.frames
             )
         )
@@ -133,7 +133,10 @@ class CommandScreenTests(unittest.TestCase):
 
         self.assertEqual(requested, [("printf", "1")])
         self.assertTrue(
-            any(frame.get((0, 0), "").startswith("c/F2: command | printf(1)") for frame in screen.frames)
+            any(
+                frame.get((0, 0), "").startswith("c: Build command (F2) | printf(1)")
+                for frame in screen.frames
+            )
         )
 
     def test_search_navigates_matches_and_toc_selects_section(self):

@@ -1,9 +1,12 @@
-.TH ZMAN 1 "November 2026" "zman 0.1.1" "User Commands"
+.TH ZMAN 1 "November 2026" "zman 0.1.3" "User Commands"
 .SH NAME
 zman, man \- view manual pages with a zotman fallback
 .SH SYNOPSIS
 .B man
 [\fIsection\fR] \fIpage\fR
+.br
+.B zman
+[\fB\-v\fR [\fIsection\fR] \fIpage\fR]
 .br
 .B zman
 [\fB\-m\fR \fIpage\fR | \fB\-k\fR \fIkeyword\fR | \fB\-kw\fR \fIword\fR]
@@ -29,8 +32,14 @@ command is an alias for
 .BR zman .
 If a request or page cannot be rendered, zman invokes
 .B zotman
-with the original arguments.
+with the original arguments, unless
+.B \-v
+is used.
 .SH OPTIONS
+.TP
+.B \-v, \-\-view [section] page
+Open the page in zman's local viewer without falling back to zotman. Reports an
+error if the page cannot be rendered locally.
 .TP
 .B \-m, \-\-manpage page
 Display the named manual page.
@@ -61,7 +70,7 @@ The interface uses colors when supported by the terminal.
 Manual pages are displayed in an interactive viewer. Use Up/Down, j/k, or
 Page Up/Page Down to scroll; g and G go to the top and bottom. Press
 .B c
-or F2 to open the command-entry field above the page. Enter a command, scroll
+(or F2) to open the command-entry field above the page. Enter a command, scroll
 the page as needed, and press Enter to choose Execute or Cancel. Commands run
 only after Execute is selected and are split into arguments without shell
 interpretation. In command entry, Esc returns to the page. Press q or Esc in

@@ -51,6 +51,7 @@ manual page. The page is installed under `share/man/man1`.
 
 ```sh
 zman
+zman -v git
 zman -m printf
 zman -k printf
 zman -kw print
@@ -63,6 +64,9 @@ zman ./my-command.1
 For a simple page name, `zman -m xx` and `zman xx` display the same page.
 `-m` explicitly requests one page name (or path); the positional form also
 supports a section, as in `zman 1 xx`. `man` is an alias for `zman`.
+Use `zman -v [section] page` to require zman's local interactive viewer without
+falling back to zotman; it reports an error if the page cannot be rendered
+locally. The normal `zman page` form still falls back when needed.
 
 With no page, zman runs a separate `man -k .` command and opens an interactive
 list of available pages; it skips its own `man` launcher and tries `zotman -k`
@@ -70,9 +74,10 @@ if the separate command is unavailable or returns unusable output. If neither
 command returns parseable results, zman indexes local manual pages by their
 `NAME` sections. Use `-k keyword` to list pages containing the keyword, or
 `-kw word` to match a whole word in a page name or description. Use `-m page`
-to display a page. While viewing a page, press `c` or F2 to open the
-command-entry field pinned above it. Type a command while scrolling the page,
-press Enter, and choose Execute or Cancel. Commands run only after selecting
+to display a page. While viewing a page, press `c` (shown as `c: Build command`)
+or F2 to open the command-entry field pinned above it. Type a command while
+scrolling the page, press Enter, and choose Execute or Cancel. Commands run
+only after selecting
 Execute and are split into arguments without shell expansion or shell operators.
 Esc in command entry returns to the page; `q` or Esc closes the page.
 The list supports type-to-filter, `/` to find, Ctrl+N/Ctrl+P to move between
