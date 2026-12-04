@@ -192,6 +192,8 @@ def _roff_condition(condition: str) -> bool:
         result = False
     elif value == "1":
         result = True
+    elif re.fullmatch(r"\\n(?:\(.{2}|\[[^]]+\])", value):
+        result = False
     else:
         raise UnsupportedPage(f"unsupported roff condition: {condition}")
     return not result if negate else result
@@ -383,7 +385,7 @@ def render_page(text: str) -> str:
         elif output and output[-1]:
             output.append("")
 
-    if conditional_blocks:
+    if conditional_blocks and not all(conditional_blocks):
         raise UnsupportedPage("unterminated roff conditional block")
     rendered = "\n".join(output).rstrip()
     if not rendered:

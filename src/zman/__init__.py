@@ -1,3 +1,3 @@
 """Python manual-page viewer for z/OS UNIX."""
 
-__version__ = "0.1.22"
+__version__ = "0.1.23"

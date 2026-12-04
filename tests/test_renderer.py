@@ -129,6 +129,24 @@ after
 
         self.assertIn("terminal text", rendered)
 
+    def test_allows_unclosed_active_terminal_conditional_at_eof(self):
+        page = ".TH SAMPLE 1\n.if n \\{\n.B terminal text\n"
+
+        rendered = render_page(page)
+
+        self.assertIn("terminal text", rendered)
+
+    def test_skips_condition_using_unset_roff_register(self):
+        page = r""".TH SAMPLE 1
+.if \n()Y .B special device text
+.B terminal text
+"""
+
+        rendered = render_page(page)
+
+        self.assertNotIn("special device text", rendered)
+        self.assertIn("terminal text", rendered)
+
     def test_renders_hyperlink_macros_for_page_viewer(self):
         rendered = render_page(
             ".TH LINKS 1\n"
