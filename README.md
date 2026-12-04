@@ -51,14 +51,12 @@ manual page. The page is installed under `share/man/man1`.
 
 ```sh
 zman
-zman -v git
+zman printf
+zman -v printf
 zman -m printf
 zman -k printf
 zman -kw print
-zman printf
-zman manpage
 zman 1 printf
-zman 1 manpage
 zman ./my-command.1
 ./src/zman/zmanp.py --version
 ```
