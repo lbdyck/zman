@@ -56,33 +56,50 @@ zman -m printf
 zman -k printf
 zman -kw print
 zman printf
+zman manpage
 zman 1 printf
+zman 1 manpage
 zman ./my-command.1
 ./src/zman/zmanp.py --version
 ```
 
-For a simple page name, `zman -m xx` and `zman xx` display the same page.
-`-m` explicitly requests one page name (or path); the positional form also
-supports a section, as in `zman 1 xx`. `man` is an alias for `zman`.
-Use `zman -v [section] page` to require zman's local interactive viewer without
-falling back to zotman; it reports an error if the page cannot be rendered
-locally. The normal `zman page` form still falls back when needed.
+`man` is an alias for `zman`.
 
-With no page, zman runs a separate `man -k .` command and opens an interactive
-list of available pages; it skips its own `man` launcher and tries `zotman -k`
-if the separate command is unavailable or returns unusable output. If neither
-command returns parseable results, zman indexes local manual pages by their
-`NAME` sections. Use `-k keyword` to list pages containing the keyword, or
-`-kw word` to match a whole word in a page name or description. Use `-m page`
-to display a page. While viewing a page, press `c` (shown as `c: Build command`)
-or F2 to open the command-entry field pinned above it. Type a command while
-scrolling the page, press Enter, and choose Execute or Cancel. Commands run
-only after selecting
-Execute and are split into arguments without shell expansion or shell operators.
-Esc in command entry returns to the page; `q` or Esc closes the page.
-The list supports type-to-filter, `/` to find, Ctrl+N/Ctrl+P to move between
-find matches, and F1 for an interactive tutorial. The interface uses terminal
-colors when available and falls back to monochrome attributes otherwise.
+With no arguments, `zman` opens an interactive list of available pages. It
+tries a separate `man -k .` command first, then `zotman -k`, and finally scans
+local manual pages if those commands return no usable results.
+
+**`-v, --view [section] page`** opens a page in zman's local interactive viewer
+and does not fall back to zotman. It reports an error if the page is missing or
+cannot be rendered locally.
+
+**`-m, --manpage page`** displays one named page or an explicit page path.
+For a simple name, `zman -m manpage` and `zman manpage` display the same page.
+Use `-m` when explicitly requesting one page or path.
+
+**`-k, --keyword keyword`** opens a selectable list of pages matching the
+keyword in the page name or description.
+
+**`-kw word`** opens a selectable list where the whole word matches the page
+name or description.
+
+**`[section] page`** is the positional page form. The section is optional;
+`zman manpage` displays the page named `manpage`, and `zman 1 manpage` selects
+section 1. `zman xx` works the same way for a page named `xx`.
+
+**`-h, --help`** displays command usage and exits.
+
+**`-V, --version`** displays the installed zman version and exits.
+
+In the page viewer, press `c` (displayed as `c: Build command`) or F2 to open
+the command-entry field pinned above the page. Enter a command while scrolling,
+press Enter, and choose Execute or Cancel. Commands run only after selecting
+Execute and are split into arguments without shell expansion or shell
+operators. Esc returns to the page; `q` or Esc closes it.
+
+The page list supports type-to-filter, `/` to find, Ctrl+N/Ctrl+P to move
+between matches, and F1 for an interactive tutorial. The interface uses
+terminal colors when available and falls back to monochrome attributes.
 
 Page lookup uses `MANPATH` when set, then checks the common locations
 `/usr/share/man`, `/usr/local/share/man`, `/usr/man`, and `/usr/local/man`.
