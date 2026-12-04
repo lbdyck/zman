@@ -15,6 +15,7 @@ if __package__ in (None, ""):
     sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from zman import __version__
+from zman.command_viewer import CommandViewerError, execute_command, select_command
 from zman.renderer import UnsupportedPage, read_page, render_page
 from zman.selection import (
     ManPage,
@@ -178,6 +179,7 @@ def _usage() -> str:
     return (
         "Usage: man [section] page\n"
         "       zman -m page\n"
+        "       zman -i [section] page\n"
         "       zman -k keyword\n"
         "       zman -kw word\n"
         "       zman [section] page\n"
@@ -276,7 +278,7 @@ def _select_from_index(keyword: str, whole_word: bool = False) -> int:
     return _open_page([selected.section, selected.name])
 
 
-def _open_page(arguments: list[str]) -> int:
+def _open_page(arguments: list[str], interactive: bool = False) -> int:
     request = _requested_page(arguments)
     if request is None:
         return _fallback(arguments, "request is not supported locally")
@@ -291,7 +293,16 @@ def _open_page(arguments: list[str]) -> int:
     except (OSError, UnsupportedPage) as exc:
         return _fallback(arguments, f"cannot process {page_path}: {exc}")
 
-    sys.stdout.write(rendered)
+    if interactive:
+        try:
+            command = select_command(rendered)
+        except CommandViewerError as exc:
+            print(f"zman: {exc}", file=sys.stderr)
+            return 1
+        if command is not None:
+            return execute_command(command)
+    else:
+        sys.stdout.write(rendered)
     return 0
 
 
@@ -304,6 +315,15 @@ def main(argv: Optional[list[str]] = None) -> int:
         print(f"zman {__version__}")
         return 0
 
+    if arguments and arguments[0] in ("-i", "--interactive"):
+        page_arguments = arguments[1:]
+        if _requested_page(page_arguments) is None:
+            print(
+                "zman: -i requires a page name, optionally preceded by a section",
+                file=sys.stderr,
+            )
+            return 2
+        return _open_page(page_arguments, interactive=True)
     if not arguments:
         return _select_from_index(".")
     if arguments[0] in ("-m", "--manpage"):

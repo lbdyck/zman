@@ -9,6 +9,9 @@ zman, man \- view manual pages with a zotman fallback
 [\fB\-m\fR \fIpage\fR | \fB\-k\fR \fIkeyword\fR | \fB\-kw\fR \fIword\fR]
 .br
 .B zman
+\fB\-i\fR [\fIsection\fR] \fIpage\fR
+.br
+.B zman
 [\fIsection\fR] \fIpage\fR
 .br
 .B zman
@@ -34,6 +37,12 @@ with the original arguments.
 .TP
 .B \-m, \-\-manpage page
 Display the named manual page.
+.TP
+.B \-i, \-\-interactive [section] page
+Display the page with a command-entry field pinned above it. Scroll the page
+while entering a command, then choose Execute or Cancel. Commands run only
+after Execute is selected and are split into arguments without shell
+interpretation.
 .TP
 .B \-k, \-\-keyword keyword
 Display a selectable list of pages matching the keyword.

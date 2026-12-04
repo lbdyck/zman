@@ -145,6 +145,48 @@ class CliTests(unittest.TestCase):
         self.assertEqual(result, 0)
         self.assertIn("sample - example", stdout.getvalue())
 
+    def test_interactive_option_runs_only_the_confirmed_command(self):
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            man1 = Path(temporary_directory) / "man1"
+            man1.mkdir()
+            (man1 / "sample.1").write_text(
+                ".TH SAMPLE 1\n.SH NAME\nsample - example\n", encoding="utf-8"
+            )
+            with patch.dict(os.environ, {"MANPATH": temporary_directory}):
+                with patch(
+                    "zman.zmanp.select_command",
+                    return_value=["sample", "--long option"],
+                ) as select:
+                    with patch("zman.zmanp.execute_command", return_value=7) as execute:
+                        result = main(["-i", "sample"])
+
+        self.assertEqual(result, 7)
+        select.assert_called_once_with("NAME\n\nsample - example\n")
+        execute.assert_called_once_with(["sample", "--long option"])
+
+    def test_interactive_option_does_not_execute_cancelled_command(self):
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            man1 = Path(temporary_directory) / "man1"
+            man1.mkdir()
+            (man1 / "sample.1").write_text(
+                ".TH SAMPLE 1\n.SH NAME\nsample - example\n", encoding="utf-8"
+            )
+            with patch.dict(os.environ, {"MANPATH": temporary_directory}):
+                with patch("zman.zmanp.select_command", return_value=None):
+                    with patch("zman.zmanp.execute_command") as execute:
+                        result = main(["--interactive", "sample"])
+
+        self.assertEqual(result, 0)
+        execute.assert_not_called()
+
+    def test_interactive_option_requires_a_page(self):
+        stderr = io.StringIO()
+        with contextlib.redirect_stderr(stderr):
+            result = main(["-i"])
+
+        self.assertEqual(result, 2)
+        self.assertIn("-i requires a page name", stderr.getvalue())
+
     def test_missing_zotman_is_reported(self):
         stderr = io.StringIO()
         with patch("zman.zmanp._apropos_commands", return_value=[]):

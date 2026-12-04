@@ -52,6 +52,7 @@ manual page. The page is installed under `share/man/man1`.
 ```sh
 man
 man -m printf
+zman -i printf
 man -k printf
 man -kw print
 man printf
@@ -67,6 +68,10 @@ command returns parseable results, zman indexes local manual pages by their
 `NAME` sections. Use `-k keyword` to list pages containing the keyword, or
 `-kw word` to match a whole word in a page name or description. Use `-m page`
 to display a page.
+Use `-i [section] page` to display a page with a command-entry field pinned
+above it. Type a command while scrolling the page, press Enter, and choose
+Execute or Cancel. Commands run only after selecting Execute and are split into
+arguments without shell expansion or shell operators. Esc cancels the viewer.
 The list supports type-to-filter, `/` to find, Ctrl+N/Ctrl+P to move between
 find matches, and F1 for an interactive tutorial. The interface uses terminal
 colors when available and falls back to monochrome attributes otherwise.
@@ -83,8 +88,9 @@ prints an error and exits with status 127.
 This initial viewer does not implement Qman's full page navigation, in-page
 search, or hyperlinks.
 
-The page-selection screen requires a Python build with the standard-library
-`curses` module. Direct page display does not require curses.
+The page-selection and interactive command-entry screens require a Python
+build with the standard-library `curses` module. Direct page display does not
+require curses.
 
 ## Development
 
