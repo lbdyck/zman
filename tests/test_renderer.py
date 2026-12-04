@@ -77,6 +77,12 @@ after
 
         self.assertEqual(rendered, r"literal \p and \a")
 
+    def test_preserves_literal_backslash_escape_before_escape_letter(self):
+        for letter in ("p", "a"):
+            with self.subTest(letter=letter):
+                rendered = _inline(r"literal \e" + letter)
+                self.assertEqual(rendered, "literal \\" + letter)
+
     def test_renders_roff_leader_escape_as_spacing(self):
         rendered = render_page(r".TH SAMPLE 1" + "\n" + r"text before\a after")
 

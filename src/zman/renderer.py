@@ -163,10 +163,8 @@ def _inline(text: str, strings: Optional[dict[str, str]] = None) -> str:
             return ""
         if escape == r"\a":
             return " "
-        if escape == r"\e":
-            return "\\"
-        if escape == r"\\":
-            return "\\"
+        if escape in (r"\e", r"\\"):
+            return escaped_backslash
         if escape.startswith(r"\("):
             return _NAMED_CHARS.get(escape[2:], "")
         if escape.startswith(r"\["):
