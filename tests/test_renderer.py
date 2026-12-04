@@ -32,6 +32,14 @@ text \m[red]red\m[] and \M[blue]blue\M[] text
 
         self.assertIn("text red and blue text", rendered)
 
+    def test_strips_roff_point_size_escapes(self):
+        page = r""".TH SAMPLE 1
+text \s-2small\s0, \s[+2]large\s[-2], and \s(10legacy\s0.
+"""
+        rendered = render_page(page)
+
+        self.assertIn("text small, large, and legacy.", rendered)
+
     def test_renders_hyperlink_macros_for_page_viewer(self):
         rendered = render_page(
             ".TH LINKS 1\n"

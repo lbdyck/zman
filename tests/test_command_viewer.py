@@ -55,7 +55,7 @@ class ParseCommandTests(unittest.TestCase):
 
 class CommandScreenTests(unittest.TestCase):
     def test_command_field_stays_visible_while_page_scrolls(self):
-        keys = ["c", "e", "c", "h", "o", 103, "\n", "\n"]
+        keys = [ord("c"), "e", "c", "h", "o", 103, "\n", "\n"]
         screen = FakeScreen(keys)
         curses = SimpleNamespace(
             A_BOLD=1,

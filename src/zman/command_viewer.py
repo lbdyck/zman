@@ -596,7 +596,7 @@ def _page_screen(
 
         if key in ("\x1b", "q", "Q"):
             return None
-        if key in ("c", "C", getattr(curses, "KEY_F2", -1)):
+        if key in ("c", "C", ord("c"), ord("C"), getattr(curses, "KEY_F2", -1)):
             command_mode = True
             status = "Type a command, then press Enter to choose Execute or Cancel."
             try:
