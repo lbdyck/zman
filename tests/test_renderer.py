@@ -45,6 +45,14 @@ text \s-2small\s0, \s[+2]large\s[-2], and \s(10legacy\s0.
 
         self.assertIn("text up normal", rendered)
 
+    def test_strips_roff_horizontal_motion_escapes(self):
+        page = r""".TH SAMPLE 1
+text before\h'2n'after and\h'-\w'\fBword\fR'u'next
+"""
+        rendered = render_page(page)
+
+        self.assertIn("text beforeafter andnext", rendered)
+
     def test_renders_only_active_roff_conditional_blocks(self):
         page = r""".TH SAMPLE 1
 .if n \{

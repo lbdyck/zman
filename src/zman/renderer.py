@@ -17,6 +17,7 @@ _INLINE_ESCAPES = re.compile(
 )
 _STRING_REFERENCE = re.compile(r"\\\*(?:\((?P<short>.{2})|\[(?P<long>[^]]+)\])")
 _UNKNOWN_ESCAPE = re.compile(r"\\(?:[A-Za-z]|\(.{2}|\[[^]]+\])")
+_DELIMITED_ESCAPES = {"h", "v", "w", "l", "L", "D", "X", "o", "b"}
 _NAMED_CHARS = {
     "em": "\u2014",
     "en": "\u2013",
@@ -34,6 +35,51 @@ _SUPPORTED_MACROS = _MACROS_WITH_TEXT | {
     "HP", "de", "de1", "am", "am1", "ig", "..", "if", "ie", "el", "ds",
     "as", "rm", "rr", "nr", "tr",
 }
+
+
+def _delimited_argument_end(text: str, start: int, delimiter: str) -> Optional[int]:
+    index = start
+    while index < len(text):
+        if text[index] == "\\":
+            if index + 1 >= len(text):
+                return None
+            escape = text[index + 1]
+            if escape in _DELIMITED_ESCAPES and index + 2 < len(text):
+                nested_delimiter = text[index + 2]
+                nested_end = _delimited_argument_end(
+                    text, index + 3, nested_delimiter
+                )
+                if nested_end is not None:
+                    index = nested_end + 1
+                    continue
+            index += 2
+            continue
+        if text[index] == delimiter:
+            return index
+        index += 1
+    return None
+
+
+def _strip_horizontal_motion(text: str) -> str:
+    result: list[str] = []
+    index = 0
+    while index < len(text):
+        if text[index] != "\\":
+            result.append(text[index])
+            index += 1
+            continue
+        if index + 1 < len(text) and text[index + 1] == "\\":
+            result.extend(text[index : index + 2])
+            index += 2
+            continue
+        if index + 2 < len(text) and text[index + 1] == "h":
+            end = _delimited_argument_end(text, index + 3, text[index + 2])
+            if end is not None:
+                index = end + 1
+                continue
+        result.append(text[index])
+        index += 1
+    return "".join(result)
 
 
 def _decode_page(data: bytes) -> str:
@@ -79,6 +125,7 @@ def read_page(path: Path) -> str:
 
 
 def _inline(text: str, strings: Optional[dict[str, str]] = None) -> str:
+    text = _strip_horizontal_motion(text)
     if strings:
         text = _STRING_REFERENCE.sub(
             lambda match: strings.get(
