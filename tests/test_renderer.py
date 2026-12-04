@@ -24,6 +24,23 @@ show this help
         self.assertIn("prints hello.", rendered)
         self.assertIn("--help\nshow this help", rendered)
 
+    def test_renders_hyperlink_macros_for_page_viewer(self):
+        rendered = render_page(
+            ".TH LINKS 1\n"
+            ".SH SEE ALSO\n"
+            ".Xr printf 1\n"
+            ".UR https://example.com/docs\n"
+            "Online documentation\n"
+            ".UE\n"
+            ".Lk https://example.com Download site\n"
+            ".Mt user@example.com\n"
+        )
+
+        self.assertIn("printf(1)", rendered)
+        self.assertIn("https://example.com/docs", rendered)
+        self.assertIn("Download site (https://example.com)", rendered)
+        self.assertIn("user@example.com", rendered)
+
     def test_renders_plain_text(self):
         self.assertEqual(render_page("plain page\n"), "plain page\n")
 

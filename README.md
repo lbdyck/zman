@@ -50,16 +50,19 @@ manual page. The page is installed under `share/man/man1`.
 ## Use
 
 ```sh
-man
-man -m printf
+zman
+zman -m printf
+zman -k printf
+zman -kw print
 zman printf
-man -k printf
-man -kw print
-man printf
-man 1 printf
+zman 1 printf
 zman ./my-command.1
 ./src/zman/zmanp.py --version
 ```
+
+For a simple page name, `zman -m xx` and `zman xx` display the same page.
+`-m` explicitly requests one page name (or path); the positional form also
+supports a section, as in `zman 1 xx`. `man` is an alias for `zman`.
 
 With no page, zman runs a separate `man -k .` command and opens an interactive
 list of available pages; it skips its own `man` launcher and tries `zotman -k`
@@ -67,11 +70,11 @@ if the separate command is unavailable or returns unusable output. If neither
 command returns parseable results, zman indexes local manual pages by their
 `NAME` sections. Use `-k keyword` to list pages containing the keyword, or
 `-kw word` to match a whole word in a page name or description. Use `-m page`
-to display a page. While viewing a page, press `c` to open the command-entry
-field pinned above it. Type a command while scrolling the page, press Enter,
-and choose Execute or Cancel. Commands run only after selecting Execute and
-are split into arguments without shell expansion or shell operators. Esc
-in command entry returns to the page; `q` or Esc closes the page.
+to display a page. While viewing a page, press `c` or F2 to open the
+command-entry field pinned above it. Type a command while scrolling the page,
+press Enter, and choose Execute or Cancel. Commands run only after selecting
+Execute and are split into arguments without shell expansion or shell operators.
+Esc in command entry returns to the page; `q` or Esc closes the page.
 The list supports type-to-filter, `/` to find, Ctrl+N/Ctrl+P to move between
 find matches, and F1 for an interactive tutorial. The interface uses terminal
 colors when available and falls back to monochrome attributes otherwise.
@@ -85,11 +88,14 @@ Requests that are not supported locally and pages with unsupported roff
 constructs are passed through to `zotman`. If `zotman` is not installed, zman
 prints an error and exits with status 127.
 
-This initial viewer does not implement Qman's full page navigation, in-page
-search, or hyperlinks.
+The page viewer supports pager-style scrolling, a table of contents, navigation
+history, incremental in-page search, and keyboard-openable links to manual
+pages, URLs, email addresses, and existing local paths. Press `h` in the viewer
+for its key reference; use Tab and Shift+Tab to focus links and Enter to open
+one.
 
-The page viewer, page-selection screen, and command-entry screen require a
-Python build with the standard-library `curses` module.
+The page viewer, page-selection screen, and command-entry screen require Python
+with the standard-library `curses` module.
 
 ## Development
 

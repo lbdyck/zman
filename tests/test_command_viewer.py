@@ -1,7 +1,14 @@
 import unittest
 from types import SimpleNamespace
 
-from zman.command_viewer import CommandViewerError, _page_screen, parse_command
+from zman.command_viewer import (
+    CommandViewerError,
+    _next_match,
+    _page_document,
+    _page_screen,
+    _search_matches,
+    parse_command,
+)
 
 
 class FakeScreen:
@@ -69,7 +76,10 @@ class CommandScreenTests(unittest.TestCase):
         )
 
         result = _page_screen(
-            screen, [f"line {index}" for index in range(10)], curses
+            screen,
+            _page_document("\n".join(f"line {index}" for index in range(10)), "sample"),
+            None,
+            curses,
         )
 
         self.assertEqual(result, ["echo"])
@@ -78,6 +88,118 @@ class CommandScreenTests(unittest.TestCase):
         )
         self.assertTrue(any(frame.get((3, 0)) == "line 0" for frame in screen.frames))
         self.assertTrue(any(frame.get((3, 0)) == "line 1" for frame in screen.frames))
+
+    def test_tab_and_enter_open_manual_page_links_and_history_returns(self):
+        screen = FakeScreen(["\t", "\n", "[", "q"])
+        curses = SimpleNamespace(
+            A_BOLD=1,
+            A_REVERSE=2,
+            A_UNDERLINE=4,
+            A_STANDOUT=8,
+            KEY_BACKSPACE=100,
+            KEY_BTAB=101,
+            KEY_DC=102,
+            KEY_DOWN=103,
+            KEY_ENTER=104,
+            KEY_END=105,
+            KEY_F2=106,
+            KEY_HOME=107,
+            KEY_LEFT=108,
+            KEY_NPAGE=109,
+            KEY_PPAGE=110,
+            KEY_RIGHT=111,
+            KEY_UP=112,
+            error=RuntimeError,
+            curs_set=lambda _visibility: None,
+        )
+        requested = []
+
+        def load_page(name, section):
+            requested.append((name, section))
+            return "printf(1)", "A linked page"
+
+        _page_screen(
+            screen,
+            _page_document("See printf(1)", "sample(1)"),
+            load_page,
+            curses,
+        )
+
+        self.assertEqual(requested, [("printf", "1")])
+        self.assertTrue(
+            any(frame.get((0, 0), "").startswith("c/F2: command | printf(1)") for frame in screen.frames)
+        )
+
+    def test_search_navigates_matches_and_toc_selects_section(self):
+        screen = FakeScreen(["/", "f", "o", "o", "\n", "n", "t", 103, "\n", "q"])
+        curses = SimpleNamespace(
+            A_BOLD=1,
+            A_REVERSE=2,
+            A_UNDERLINE=4,
+            A_STANDOUT=8,
+            KEY_BACKSPACE=100,
+            KEY_BTAB=101,
+            KEY_DC=102,
+            KEY_DOWN=103,
+            KEY_ENTER=104,
+            KEY_END=105,
+            KEY_F2=106,
+            KEY_HOME=107,
+            KEY_LEFT=108,
+            KEY_NPAGE=109,
+            KEY_PPAGE=110,
+            KEY_RIGHT=111,
+            KEY_UP=112,
+            error=RuntimeError,
+            curs_set=lambda _visibility: None,
+        )
+        page = _page_document("NAME\nfoo\nSYNOPSIS\nfoo\n", "sample")
+
+        _page_screen(screen, page, None, curses)
+
+        self.assertTrue(
+            any(
+                frame.get((6, 0), "").startswith("Search: foo")
+                for frame in screen.frames
+            )
+        )
+        self.assertTrue(
+            any(
+                frame.get((6, 0), "").startswith("Section: SYNOPSIS")
+                for frame in screen.frames
+            )
+        )
+
+
+class PageNavigationTests(unittest.TestCase):
+    def test_finds_manual_url_and_email_links(self):
+        page = _page_document(
+            "Read printf(1), https://example.com/docs, or user@example.com.",
+            "sample",
+        )
+        self.assertEqual(
+            [(link.kind, link.target) for link in page.links],
+            [
+                ("man", "printf"),
+                ("url", "https://example.com/docs"),
+                ("email", "user@example.com"),
+            ],
+        )
+
+    def test_incremental_search_moves_between_matches(self):
+        lines = ["First foo", "second FOO", "last"]
+        matches = _search_matches(lines, "foo")
+        self.assertEqual(matches, [(0, 6), (1, 7)])
+        self.assertEqual(_next_match(matches, None, 1), (0, 6))
+        self.assertEqual(_next_match(matches, (0, 6), 1), (1, 7))
+        self.assertEqual(_next_match(matches, (0, 6), -1), (1, 7))
+
+    def test_table_of_contents_headings_are_in_page_links(self):
+        page = _page_document("NAME\nSee the DESCRIPTION.\nDESCRIPTION\n", "sample")
+        self.assertIn(
+            ("section", "DESCRIPTION"),
+            [(link.kind, link.target) for link in page.links],
+        )
 
 
 if __name__ == "__main__":

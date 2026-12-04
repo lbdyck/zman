@@ -58,14 +58,21 @@ Use Up/Down or Page Up/Page Down to move through the list. Press Enter to open
 the selected page, q or Esc to exit, or F1 to display the interactive tutorial.
 The interface uses colors when supported by the terminal.
 .SH PAGE VIEWER
-Manual pages are displayed in an interactive viewer. Use Up/Down or Page
-Up/Page Down to scroll. Press
+Manual pages are displayed in an interactive viewer. Use Up/Down, j/k, or
+Page Up/Page Down to scroll; g and G go to the top and bottom. Press
 .B c
-to open the command-entry field above the page. Enter a command, scroll the
-page as needed, and press Enter to choose Execute or Cancel. Commands run only
-after Execute is selected and are split into arguments without shell
+or F2 to open the command-entry field above the page. Enter a command, scroll
+the page as needed, and press Enter to choose Execute or Cancel. Commands run
+only after Execute is selected and are split into arguments without shell
 interpretation. In command entry, Esc returns to the page. Press q or Esc in
 the page viewer to close it.
+.PP
+Press / or ? to search forward or backward through the page, then n or N to
+move between matches. Press t to open the table of contents. Tab and Shift+Tab
+focus links; Enter or o opens a focused link. Links include manual-page
+references, URLs, email addresses, and existing local paths. Use [ and ] to
+move backward and forward through page history, or s to select a history entry.
+Press h for the complete key reference.
 .SH PAGE LOOKUP
 Page lookup uses
 .B MANPATH
@@ -100,7 +107,8 @@ package and run
 to index the installed manual page. Tag installed scripts and Python sources
 as ISO8859-1; see the project README for the commands.
 .SH REQUIREMENTS
-Python 3.9 or newer. The selection list requires a Python build with the
+Python 3.9 or newer. The selection list and page viewer require a Python build
+with the
 .B curses
 module. The viewer otherwise uses the Python standard library.
 .SH LICENSE

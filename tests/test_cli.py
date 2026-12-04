@@ -92,7 +92,11 @@ class CliTests(unittest.TestCase):
                         result = main(["sample"])
 
             self.assertEqual(result, 0)
-            view.assert_called_once_with("NAME\n\nsample - example\n")
+            view.assert_called_once()
+            self.assertEqual(
+                view.call_args.args[:2],
+                ("NAME\n\nsample - example\n", "sample"),
+            )
             fallback.assert_not_called()
 
     def test_no_arguments_lists_all_pages_with_dot_keyword(self):
@@ -141,7 +145,11 @@ class CliTests(unittest.TestCase):
                     result = main(["-m", "sample"])
 
         self.assertEqual(result, 0)
-        view.assert_called_once_with("NAME\n\nsample - example\n")
+        view.assert_called_once()
+        self.assertEqual(
+            view.call_args.args[:2],
+            ("NAME\n\nsample - example\n", "sample"),
+        )
 
     def test_viewer_runs_only_the_selected_command(self):
         with tempfile.TemporaryDirectory() as temporary_directory:
@@ -159,7 +167,11 @@ class CliTests(unittest.TestCase):
                         result = main(["sample"])
 
         self.assertEqual(result, 7)
-        view.assert_called_once_with("NAME\n\nsample - example\n")
+        view.assert_called_once()
+        self.assertEqual(
+            view.call_args.args[:2],
+            ("NAME\n\nsample - example\n", "sample"),
+        )
         execute.assert_called_once_with(["sample", "--long option"])
 
     def test_viewer_does_not_execute_when_command_builder_is_cancelled(self):

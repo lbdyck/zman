@@ -277,6 +277,20 @@ def _select_from_index(keyword: str, whole_word: bool = False) -> int:
     return _open_page([selected.section, selected.name])
 
 
+def _load_linked_page(
+    name: str, section: Optional[str]
+) -> Optional[tuple[str, str]]:
+    page_path = find_page(name, section, os.environ)
+    if page_path is None:
+        return None
+    try:
+        rendered = render_page(read_page(page_path))
+    except (OSError, UnsupportedPage) as exc:
+        raise CommandViewerError(f"cannot process linked page {page_path}: {exc}") from exc
+    title = f"{name}({section})" if section else name
+    return title, rendered
+
+
 def _open_page(arguments: list[str]) -> int:
     request = _requested_page(arguments)
     if request is None:
@@ -293,7 +307,8 @@ def _open_page(arguments: list[str]) -> int:
         return _fallback(arguments, f"cannot process {page_path}: {exc}")
 
     try:
-        command = view_page(rendered)
+        title = f"{page_name}({section})" if section else page_name
+        command = view_page(rendered, title, _load_linked_page)
     except CommandViewerError as exc:
         print(f"zman: {exc}", file=sys.stderr)
         return 1

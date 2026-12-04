@@ -26,7 +26,7 @@ _NAMED_CHARS = {
 _MACROS_WITH_TEXT = {"B", "I", "SM", "SB", "BR", "BI", "IR", "RB", "RI"}
 _SUPPORTED_MACROS = _MACROS_WITH_TEXT | {
     "TH", "SH", "SS", "P", "PP", "LP", "TP", "IP", "br", "sp",
-    "nf", "fi", "RS", "RE", "EX", "EE",
+    "nf", "fi", "RS", "RE", "EX", "EE", "Xr", "UR", "UE", "Lk", "Mt", "Pa",
 }
 
 
@@ -137,6 +137,26 @@ def render_page(text: str) -> str:
                 raise UnsupportedPage(f"unsupported roff macro: .{macro}")
 
             if macro in {"TH", "nf", "fi", "EX", "EE"}:
+                continue
+            if macro == "Xr":
+                reference = _arguments(argument).split()
+                if len(reference) >= 2:
+                    output.append(f"{reference[0]}({reference[1]})")
+            elif macro == "UR":
+                url = _inline(_arguments(argument))
+                if url:
+                    output.append(url)
+            elif macro == "Lk":
+                link = _arguments(argument).split(None, 1)
+                if link:
+                    output.append(
+                        f"{link[1]} ({link[0]})" if len(link) > 1 else link[0]
+                    )
+            elif macro in {"Mt", "Pa"}:
+                value = _inline(_arguments(argument))
+                if value:
+                    output.append(value)
+            elif macro == "UE":
                 continue
             if macro in {"SH", "SS"}:
                 heading = _inline(_arguments(argument))

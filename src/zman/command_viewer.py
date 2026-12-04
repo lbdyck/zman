@@ -2,14 +2,140 @@
 
 from __future__ import annotations
 
+import re
 import shlex
 import subprocess
 import sys
-from typing import Optional
+import webbrowser
+from bisect import bisect_left, bisect_right
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Callable, Optional
 
 
 class CommandViewerError(RuntimeError):
     """Raised when the interactive page viewer cannot be started."""
+
+
+@dataclass(frozen=True)
+class _PageLink:
+    line: int
+    start: int
+    end: int
+    kind: str
+    target: str
+    section: Optional[str] = None
+
+
+@dataclass(frozen=True)
+class _Page:
+    title: str
+    lines: list[str]
+    links: list[_PageLink]
+    sections: list[tuple[str, int]]
+
+
+_MAN_REFERENCE = re.compile(
+    r"(?<![\w./-])(?P<name>[A-Za-z0-9_+.-]+)\s*\((?P<section>[0-9][A-Za-z0-9]*)\)"
+)
+_URL = re.compile(r"https?://[^\s<>]+", re.IGNORECASE)
+_EMAIL = re.compile(r"(?<![\w.+-])[\w.+-]+@[\w.-]+\.[A-Za-z]{2,}")
+_LOCAL_PATH = re.compile(r"(?<!\w)(?:/|\./|\.\./|~/)[^\s,;<>]+")
+PageLoader = Callable[[str, Optional[str]], Optional[tuple[str, str]]]
+
+
+def _page_document(text: str, title: str) -> _Page:
+    lines = text.splitlines()
+    links: list[_PageLink] = []
+    sections = [
+        (line.strip(), index)
+        for index, line in enumerate(lines)
+        if 2 <= len(line.strip()) <= 60
+        and any(char.isalpha() for char in line)
+        and line.strip() == line.strip().upper()
+        and not line.strip().startswith(("HTTP", "HTTPS"))
+    ]
+    section_patterns = [
+        (
+            heading,
+            line_number,
+            re.compile(rf"(?<!\w){re.escape(heading)}(?!\w)", re.IGNORECASE),
+        )
+        for heading, line_number in sections
+    ]
+    for line_number, line in enumerate(lines):
+        occupied: list[tuple[int, int]] = []
+        candidates: list[_PageLink] = []
+        for match in _MAN_REFERENCE.finditer(line):
+            candidates.append(
+                _PageLink(
+                    line_number,
+                    match.start(),
+                    match.end(),
+                    "man",
+                    match.group("name"),
+                    match.group("section"),
+                )
+            )
+        for match in _URL.finditer(line):
+            value = match.group(0).rstrip(".,;:!?)]}")
+            candidates.append(
+                _PageLink(
+                    line_number, match.start(), match.start() + len(value), "url", value
+                )
+            )
+        for match in _EMAIL.finditer(line):
+            candidates.append(
+                _PageLink(line_number, match.start(), match.end(), "email", match.group())
+            )
+        reserved = [(link.start, link.end) for link in candidates]
+        for match in _LOCAL_PATH.finditer(line):
+            value = match.group(0).rstrip(".,;:!?)]}")
+            if any(
+                start < match.start() + len(value) and match.start() < end
+                for start, end in reserved
+            ):
+                continue
+            path = Path(value).expanduser()
+            try:
+                exists = path.exists()
+            except OSError:
+                exists = False
+            if exists:
+                candidates.append(
+                    _PageLink(
+                        line_number,
+                        match.start(),
+                        match.start() + len(value),
+                        "file",
+                        str(path),
+                    )
+                )
+        for link in sorted(candidates, key=lambda item: (item.start, item.end)):
+            if any(link.start < end and start < link.end for start, end in occupied):
+                continue
+            occupied.append((link.start, link.end))
+            links.append(link)
+
+        for heading, heading_line, pattern in section_patterns:
+            if heading_line == line_number:
+                continue
+            for match in pattern.finditer(line):
+                if any(
+                    match.start() < end and start < match.end()
+                    for start, end in occupied
+                ):
+                    continue
+                links.append(
+                    _PageLink(
+                        line_number,
+                        match.start(),
+                        match.end(),
+                        "section",
+                        heading,
+                    )
+                )
+    return _Page(title, lines, links, sections)
 
 
 def parse_command(command: str) -> list[str]:
@@ -23,14 +149,127 @@ def parse_command(command: str) -> list[str]:
     return arguments
 
 
+def _search_matches(lines: list[str], query: str) -> list[tuple[int, int]]:
+    if not query:
+        return []
+    pattern = re.compile(re.escape(query), re.IGNORECASE)
+    return [
+        (line_number, match.start())
+        for line_number, line in enumerate(lines)
+        for match in pattern.finditer(line)
+    ]
+
+
+def _next_match(
+    matches: list[tuple[int, int]],
+    current: Optional[tuple[int, int]],
+    direction: int,
+    start_line: int = 0,
+) -> Optional[tuple[int, int]]:
+    if not matches:
+        return None
+    if current is None:
+        if direction > 0:
+            return next((match for match in matches if match[0] >= start_line), matches[0])
+        return next((match for match in reversed(matches) if match[0] <= start_line), matches[-1])
+    if direction > 0:
+        index = bisect_right(matches, current)
+        return matches[index] if index < len(matches) else matches[0]
+    index = bisect_left(matches, current) - 1
+    return matches[index] if index >= 0 else matches[-1]
+
+
+def _choose_item(screen, curses, title: str, items: list[str]) -> Optional[int]:
+    if not items:
+        return None
+    selected = 0
+    screen.keypad(True)
+    while True:
+        height, width = screen.getmaxyx()
+        screen.erase()
+        _write(screen, 0, 0, title, width - 1, curses.A_BOLD)
+        visible_height = min(max(1, height - 3), len(items))
+        selected = min(selected, len(items) - 1)
+        start = max(
+            0, min(selected - visible_height + 1, len(items) - visible_height)
+        )
+        for row, item in enumerate(items[start : start + visible_height], start=1):
+            attribute = curses.A_REVERSE if start + row - 1 == selected else 0
+            _write(screen, row, 0, item, width - 1, attribute)
+        _write(screen, height - 1, 0, "Enter: open  Esc: return", width - 1)
+        screen.refresh()
+        key = screen.get_wch()
+        if key == "\x1b":
+            return None
+        if key in ("\n", "\r", getattr(curses, "KEY_ENTER", -1)):
+            return selected
+        if key in (getattr(curses, "KEY_UP", -1), "k", "y"):
+            selected = max(0, selected - 1)
+        elif key in (getattr(curses, "KEY_DOWN", -1), "j", "e"):
+            selected = min(len(items) - 1, selected + 1)
+        elif key == getattr(curses, "KEY_PPAGE", -1):
+            selected = max(0, selected - visible_height)
+        elif key == getattr(curses, "KEY_NPAGE", -1):
+            selected = min(len(items) - 1, selected + visible_height)
+
+
+def _show_help(screen, curses) -> None:
+    lines = [
+        "Manual page viewer",
+        "Up/Down, j/k, e/y: scroll one line",
+        "Page Up/Down, b/f, Space: scroll a page",
+        "g/Home and G/End: go to top and bottom",
+        "Left/Right, </>: scroll horizontally",
+        "Tab / Shift+Tab: focus next / previous link",
+        "Enter / o: open the focused link",
+        "[ / ]: back / forward in page history",
+        "t: table of contents  s: history list",
+        "/ and ?: search forward / backward",
+        "n / N: next / previous search match",
+        "c or F2: build a command  h: this help",
+        "q or Esc: close the page",
+        "",
+        "Press any key to return.",
+    ]
+    height, width = screen.getmaxyx()
+    screen.erase()
+    for row, line in enumerate(lines[: max(0, height - 1)]):
+        _write(screen, row, 0, line, width - 1, curses.A_BOLD if row == 0 else 0)
+    screen.refresh()
+    screen.get_wch()
+
+
 def _write(screen, row: int, column: int, text: str, width: int, attribute: int = 0):
-    if width > 0:
-        screen.addnstr(row, column, text, width, attribute)
+    height, screen_width = screen.getmaxyx()
+    available = min(width, screen_width - column)
+    if 0 <= row < height and available > 0:
+        screen.addnstr(row, column, text, available, attribute)
+
+
+def _open_link(link: _PageLink, page_loader: Optional[PageLoader]) -> tuple[Optional[_Page], str]:
+    if link.kind == "man":
+        if page_loader is None:
+            return None, "Manual-page links are unavailable."
+        loaded = page_loader(link.target, link.section)
+        if loaded is None:
+            return None, f"Manual page not found: {link.target}({link.section})"
+        title, text = loaded
+        return _page_document(text, title), f"Opened {title}"
+    target = f"mailto:{link.target}" if link.kind == "email" else link.target
+    if link.kind == "file":
+        target = Path(target).resolve().as_uri()
+    try:
+        opened = webbrowser.open(target)
+    except (OSError, webbrowser.Error) as exc:
+        return None, f"Unable to open {link.target}: {exc}"
+    if not opened:
+        return None, f"No handler available for {link.target}"
+    return None, f"Opened {link.target}"
 
 
 def _draw(
     screen,
-    lines: list[str],
+    page: _Page,
     command: list[str],
     cursor: int,
     scroll: int,
@@ -39,6 +278,13 @@ def _draw(
     confirming: bool,
     selected_option: int,
     attributes: dict[str, int],
+    horizontal_scroll: int,
+    focused_link: Optional[int],
+    search_query: str,
+    search_active: bool,
+    history_position: int,
+    history_length: int,
+    search_matches: list[tuple[int, int]],
 ) -> tuple[int, int]:
     height, width = screen.getmaxyx()
     screen.erase()
@@ -75,19 +321,64 @@ def _draw(
             screen,
             0,
             0,
-            "MAN PAGE | c: generate command | Up/Down, PgUp/PgDn: scroll",
+            f"c/F2: command | {page.title} | /: search | t: contents | h: help",
             width - 1,
             attributes["header"],
         )
-        instructions = "Press c to build a command; q or Esc closes the page."
+        instructions = (
+            f"Tab: focus link  Enter: open link  [{history_position + 1}/{history_length}]"
+        )
         page_top = 2
         page_height = max(1, height - 4)
 
     _write(screen, 1, 0, instructions, width - 1, attributes["header"])
-    max_scroll = max(0, len(lines) - page_height)
+    max_scroll = max(0, len(page.lines) - page_height)
     scroll = min(max(scroll, 0), max_scroll)
-    for row, line in enumerate(lines[scroll : scroll + page_height]):
-        _write(screen, page_top + row, 0, line, width - 1)
+    for row, line_number in enumerate(
+        range(scroll, min(len(page.lines), scroll + page_height))
+    ):
+        line = page.lines[line_number]
+        _write(
+            screen,
+            page_top + row,
+            0,
+            line[horizontal_scroll:],
+            width - 1,
+        )
+        for match_line, match_start in search_matches:
+            if match_line != line_number:
+                continue
+            match_end = match_start + len(search_query)
+            start = max(match_start, horizontal_scroll)
+            end = min(match_end, horizontal_scroll + width - 1)
+            if start < end:
+                _write(
+                    screen,
+                    page_top + row,
+                    start - horizontal_scroll,
+                    line[start:end],
+                    end - start,
+                    attributes["search"],
+                )
+        for link_index, link in enumerate(page.links):
+            if link.line != line_number:
+                continue
+            start = max(link.start, horizontal_scroll)
+            end = min(link.end, horizontal_scroll + width - 1)
+            if start < end:
+                attribute = (
+                    attributes["selected"]
+                    if link_index == focused_link
+                    else attributes["link"]
+                )
+                _write(
+                    screen,
+                    page_top + row,
+                    start - horizontal_scroll,
+                    line[start:end],
+                    end - start,
+                    attribute,
+                )
 
     if confirming:
         _write(screen, height - 2, 0, "Select:", width - 1, attributes["status"])
@@ -103,41 +394,73 @@ def _draw(
                 attribute,
             )
     else:
-        _write(screen, height - 2, 0, status, width - 1, attributes["status"])
+        active_status = f"/{search_query}" if search_active else status
+        if not command_mode and focused_link is not None:
+            link = page.links[focused_link]
+            active_status = f"{link.kind}: {link.target}"
+        if not command_mode and not search_active and focused_link is None:
+            active_status = (
+                f"{active_status}  |  {page.title} "
+                f"line {min(scroll + 1, len(page.lines))}/{len(page.lines)}"
+            )
+        _write(screen, height - 2, 0, active_status, width - 1, attributes["status"])
     footer = (
-        "Esc: return to page  Left/Right: edit  Ctrl+U: clear"
+        "Enter: confirm  Esc: return  Left/Right: edit  Ctrl+U: clear"
         if command_mode
-        else "q or Esc: close page"
+        else "Tab: next link  Enter: open  [ / ]: history  q/Esc: close"
     )
     _write(screen, height - 1, 0, footer, width - 1, attributes["header"])
     screen.refresh()
     return scroll, page_height
 
 
-def _page_screen(screen, lines: list[str], curses) -> Optional[list[str]]:
+def _page_screen(
+    screen, initial_page: _Page, page_loader: Optional[PageLoader], curses
+) -> Optional[list[str]]:
     screen.keypad(True)
     attributes = {
         "header": curses.A_BOLD,
         "entry": curses.A_REVERSE | curses.A_BOLD,
         "selected": curses.A_REVERSE | curses.A_BOLD,
         "status": curses.A_BOLD,
+        "link": getattr(curses, "A_UNDERLINE", curses.A_BOLD),
+        "search": getattr(curses, "A_STANDOUT", curses.A_REVERSE),
     }
+    history = [initial_page]
+    history_index = 0
+    page = initial_page
     command: list[str] = []
     cursor = 0
     scroll = 0
-    status = "Press c to build a command."
+    horizontal_scroll = 0
+    focused_link: Optional[int] = None
+    status = "Press c or F2 to build a command."
     command_mode = False
     confirming = False
     selected_option = 0
+    search_active = False
+    search_direction = 1
+    search_query = ""
+    last_search = ""
+    search_match: Optional[tuple[int, int]] = None
+    search_matches: list[tuple[int, int]] = []
+    search_origin = 0
+    previous_search_match: Optional[tuple[int, int]] = None
     try:
         curses.curs_set(0)
     except curses.error:
         pass
 
     while True:
+        page = history[history_index]
+        _height, screen_width = screen.getmaxyx()
+        max_horizontal = max(
+            (len(line) for line in page.lines), default=0
+        ) - screen_width + 1
+        horizontal_scroll = min(horizontal_scroll, max(0, max_horizontal))
         scroll, page_height = _draw(
             screen,
-            lines,
+            page,
             command,
             cursor,
             scroll,
@@ -146,11 +469,64 @@ def _page_screen(screen, lines: list[str], curses) -> Optional[list[str]]:
             confirming,
             selected_option,
             attributes,
+            horizontal_scroll,
+            focused_link,
+            search_query,
+            search_active,
+            history_index,
+            len(history),
+            search_matches,
         )
         key = screen.get_wch()
 
+        if search_active:
+            if key in ("\n", "\r", getattr(curses, "KEY_ENTER", -1)):
+                last_search = search_query
+                search_active = False
+                status = (
+                    f"Search: {last_search}"
+                    if search_match is not None
+                    else f"No match: {last_search}"
+                )
+            elif key == "\x1b":
+                search_active = False
+                search_query = last_search
+                search_matches = _search_matches(page.lines, search_query)
+                search_match = previous_search_match
+                scroll = search_origin
+                status = "Search cancelled."
+            elif key in (getattr(curses, "KEY_BACKSPACE", -1), "\x7f", "\b"):
+                search_query = search_query[:-1]
+                search_matches = _search_matches(page.lines, search_query)
+                search_match = _next_match(
+                    search_matches,
+                    None,
+                    search_direction,
+                    search_origin
+                    if search_direction > 0
+                    else search_origin + page_height,
+                )
+            elif key == "\x15":
+                search_query = ""
+                search_matches = []
+                search_match = None
+            elif isinstance(key, str) and key.isprintable():
+                search_query += key
+                search_matches = _search_matches(page.lines, search_query)
+                search_match = _next_match(
+                    search_matches,
+                    None,
+                    search_direction,
+                    search_origin
+                    if search_direction > 0
+                    else search_origin + page_height,
+                )
+            if search_match is not None:
+                scroll = min(search_match[0], max(0, len(page.lines) - page_height))
+            continue
+
         if confirming:
-            if key in ("\x1b",):
+            if key == "\x1b":
                 confirming = False
                 status = "Command not executed."
             elif key in ("\n", "\r", getattr(curses, "KEY_ENTER", -1)):
@@ -171,68 +547,197 @@ def _page_screen(screen, lines: list[str], curses) -> Optional[list[str]]:
                 selected_option = 1 - selected_option
             continue
 
-        if not command_mode:
-            if key in ("\x1b", "q"):
-                return None
-            if key in ("c", "C"):
-                command_mode = True
-                status = "Type a command, then press Enter to choose Execute or Cancel."
+        if command_mode:
+            if key == "\x1b":
+                command_mode = False
+                status = "Command entry closed."
                 try:
-                    curses.curs_set(1)
+                    curses.curs_set(0)
                 except curses.error:
                     pass
+            elif key in ("\n", "\r", getattr(curses, "KEY_ENTER", -1)):
+                confirming = True
+                selected_option = 0
             elif key == getattr(curses, "KEY_UP", -1):
                 scroll = max(0, scroll - 1)
             elif key == getattr(curses, "KEY_DOWN", -1):
-                scroll = min(max(0, len(lines) - page_height), scroll + 1)
+                scroll = min(max(0, len(page.lines) - page_height), scroll + 1)
             elif key == getattr(curses, "KEY_PPAGE", -1):
                 scroll = max(0, scroll - page_height)
             elif key == getattr(curses, "KEY_NPAGE", -1):
-                scroll = min(max(0, len(lines) - page_height), scroll + page_height)
+                scroll = min(max(0, len(page.lines) - page_height), scroll + page_height)
+            elif key == getattr(curses, "KEY_LEFT", -1):
+                cursor = max(0, cursor - 1)
+            elif key == getattr(curses, "KEY_RIGHT", -1):
+                cursor = min(len(command), cursor + 1)
+            elif key == "<":
+                horizontal_scroll = max(0, horizontal_scroll - 8)
+            elif key == ">":
+                horizontal_scroll += 8
+            elif key == getattr(curses, "KEY_HOME", -1):
+                cursor = 0
+            elif key == getattr(curses, "KEY_END", -1):
+                cursor = len(command)
+            elif key in (getattr(curses, "KEY_BACKSPACE", -1), "\x7f", "\b"):
+                if cursor:
+                    del command[cursor - 1]
+                    cursor -= 1
+            elif key == getattr(curses, "KEY_DC", -1):
+                if cursor < len(command):
+                    del command[cursor]
+            elif key == "\x15":
+                command.clear()
+                cursor = 0
+            elif isinstance(key, str) and key.isprintable():
+                command.insert(cursor, key)
+                cursor += 1
             continue
 
-        if key == "\x1b":
-            command_mode = False
-            status = "Press c to build a command."
+        if key in ("\x1b", "q", "Q"):
+            return None
+        if key in ("c", "C", getattr(curses, "KEY_F2", -1)):
+            command_mode = True
+            status = "Type a command, then press Enter to choose Execute or Cancel."
             try:
-                curses.curs_set(0)
+                curses.curs_set(1)
             except curses.error:
                 pass
-        elif key in ("\n", "\r", getattr(curses, "KEY_ENTER", -1)):
-            confirming = True
-            selected_option = 0
-        elif key == getattr(curses, "KEY_UP", -1):
+        elif key in ("/", "?"):
+            search_active = True
+            search_direction = 1 if key == "/" else -1
+            search_query = ""
+            search_origin = scroll
+            previous_search_match = search_match
+            search_match = None
+            search_matches = []
+        elif key in ("n", "N") and last_search:
+            direction = 1 if key == "n" else -1
+            search_matches = _search_matches(page.lines, last_search)
+            search_match = _next_match(search_matches, search_match, direction)
+            if search_match is not None:
+                search_query = last_search
+                scroll = min(search_match[0], max(0, len(page.lines) - page_height))
+                status = f"Search: {last_search}"
+        elif key in ("g", getattr(curses, "KEY_HOME", -1)):
+            scroll = 0
+        elif key in ("G", getattr(curses, "KEY_END", -1)):
+            scroll = max(0, len(page.lines) - page_height)
+        elif key in (getattr(curses, "KEY_UP", -1), "k", "y"):
             scroll = max(0, scroll - 1)
-        elif key == getattr(curses, "KEY_DOWN", -1):
-            scroll = min(max(0, len(lines) - page_height), scroll + 1)
-        elif key == getattr(curses, "KEY_PPAGE", -1):
+        elif key in (getattr(curses, "KEY_DOWN", -1), "j", "e"):
+            scroll = min(max(0, len(page.lines) - page_height), scroll + 1)
+        elif key in (getattr(curses, "KEY_PPAGE", -1), "b"):
             scroll = max(0, scroll - page_height)
-        elif key == getattr(curses, "KEY_NPAGE", -1):
-            scroll = min(max(0, len(lines) - page_height), scroll + page_height)
-        elif key == getattr(curses, "KEY_LEFT", -1):
-            cursor = max(0, cursor - 1)
-        elif key == getattr(curses, "KEY_RIGHT", -1):
-            cursor = min(len(command), cursor + 1)
-        elif key == getattr(curses, "KEY_HOME", -1):
-            cursor = 0
-        elif key == getattr(curses, "KEY_END", -1):
-            cursor = len(command)
-        elif key in (getattr(curses, "KEY_BACKSPACE", -1), "\x7f", "\b"):
-            if cursor:
-                del command[cursor - 1]
-                cursor -= 1
-        elif key == getattr(curses, "KEY_DC", -1):
-            if cursor < len(command):
-                del command[cursor]
+        elif key in (getattr(curses, "KEY_NPAGE", -1), "f", " ", "\x06"):
+            scroll = min(max(0, len(page.lines) - page_height), scroll + page_height)
+        elif key == "\x04":
+            scroll = min(
+                max(0, len(page.lines) - page_height),
+                scroll + max(1, page_height // 2),
+            )
         elif key == "\x15":
-            command.clear()
-            cursor = 0
-        elif isinstance(key, str) and key.isprintable():
-            command.insert(cursor, key)
-            cursor += 1
+            scroll = max(0, scroll - max(1, page_height // 2))
+        elif key in (getattr(curses, "KEY_LEFT", -1), "<"):
+            horizontal_scroll = max(0, horizontal_scroll - 8)
+        elif key in (getattr(curses, "KEY_RIGHT", -1), ">"):
+            horizontal_scroll += 8
+        elif key in ("\t", getattr(curses, "KEY_BTAB", -1)):
+            if page.links:
+                direction = -1 if key == getattr(curses, "KEY_BTAB", -1) else 1
+                if focused_link is None:
+                    focused_link = 0 if direction > 0 else len(page.links) - 1
+                else:
+                    focused_link = (focused_link + direction) % len(page.links)
+                link = page.links[focused_link]
+                if link.line < scroll:
+                    scroll = link.line
+                elif link.line >= scroll + page_height:
+                    scroll = link.line - page_height + 1
+                status = f"{link.kind}: {link.target}"
+        elif key in ("\n", "\r", "o") and focused_link is not None:
+            link = page.links[focused_link]
+            if link.kind == "section":
+                section = next(
+                    (
+                        line_number
+                        for heading, line_number in page.sections
+                        if heading == link.target
+                    ),
+                    None,
+                )
+                linked_page = None
+                if section is None:
+                    status = f"Section not found: {link.target}"
+                else:
+                    scroll = section
+                    status = f"Section: {link.target}"
+            else:
+                try:
+                    linked_page, status = _open_link(link, page_loader)
+                except (OSError, ValueError, CommandViewerError) as exc:
+                    linked_page = None
+                    status = str(exc)
+            focused_link = None
+            if linked_page is not None:
+                del history[history_index + 1 :]
+                history.append(linked_page)
+                history_index += 1
+                scroll = 0
+                horizontal_scroll = 0
+                search_query = ""
+                last_search = ""
+                search_matches = []
+                search_match = None
+        elif key in ("[", "]"):
+            target_index = history_index + (-1 if key == "[" else 1)
+            if 0 <= target_index < len(history):
+                history_index = target_index
+                scroll = 0
+                horizontal_scroll = 0
+                focused_link = None
+                search_query = ""
+                last_search = ""
+                search_matches = []
+                search_match = None
+                status = f"History: {history[history_index].title}"
+            else:
+                status = "No page in that direction."
+        elif key in ("t", "T") and page.sections:
+            selected = _choose_item(
+                screen,
+                curses,
+                "Table of contents",
+                [heading for heading, _line in page.sections],
+            )
+            if selected is not None:
+                scroll = page.sections[selected][1]
+                status = f"Section: {page.sections[selected][0]}"
+        elif key in ("s", "S") and len(history) > 1:
+            selected = _choose_item(
+                screen,
+                curses,
+                "Page history",
+                [entry.title for entry in history],
+            )
+            if selected is not None:
+                history_index = selected
+                scroll = 0
+                horizontal_scroll = 0
+                focused_link = None
+                search_query = ""
+                last_search = ""
+                search_matches = []
+                search_match = None
+                status = f"History: {history[history_index].title}"
+        elif key in ("h", "H"):
+            _show_help(screen, curses)
 
 
-def view_page(page: str) -> Optional[list[str]]:
+def view_page(
+    text: str,
+    title: str = "Manual page",
+    page_loader: Optional[PageLoader] = None,
+) -> Optional[list[str]]:
     """View a page and return a command selected from its command builder."""
     try:
         import curses
@@ -241,7 +746,9 @@ def view_page(page: str) -> Optional[list[str]]:
             "interactive page viewing requires Python curses support"
         ) from exc
     try:
-        return curses.wrapper(_page_screen, page.splitlines(), curses)
+        return curses.wrapper(
+            _page_screen, _page_document(text, title), page_loader, curses
+        )
     except curses.error as exc:
         raise CommandViewerError(
             f"unable to start the interactive page viewer: {exc}"
