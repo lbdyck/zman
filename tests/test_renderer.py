@@ -3,7 +3,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from zman.renderer import UnsupportedPage, read_page, render_page
+from zman.renderer import UnsupportedPage, _inline, read_page, render_page
 
 
 class RenderPageTests(unittest.TestCase):
@@ -67,6 +67,11 @@ after
 
         self.assertIn("text before\n after", rendered)
 
+    def test_renders_break_escape_after_string_expansion(self):
+        rendered = _inline(r"before \*(br after", {"br": r"\p"})
+
+        self.assertEqual(rendered, "before \n after")
+
     def test_strips_roff_device_control_escape(self):
         rendered = render_page(r".TH SAMPLE 1" + "\n" + r"text \X'ps: exec 0' visible")
 
@@ -74,6 +79,12 @@ after
 
     def test_ignores_roff_page_number_character_request(self):
         rendered = render_page(".TH SAMPLE 1\n.pc %\n.SH NAME\nsample - example\n")
+
+        self.assertIn("NAME", rendered)
+        self.assertIn("sample - example", rendered)
+
+    def test_ignores_roff_paragraph_distance_request(self):
+        rendered = render_page(".TH SAMPLE 1\n.PD 0\n.SH NAME\nsample - example\n")
 
         self.assertIn("NAME", rendered)
         self.assertIn("sample - example", rendered)

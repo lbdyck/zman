@@ -33,7 +33,7 @@ _SUPPORTED_MACROS = _MACROS_WITH_TEXT | {
     "nf", "fi", "RS", "RE", "EX", "EE", "Xr", "UR", "UE", "Lk", "Mt", "Pa",
     "ad", "na", "hy", "nh", "in", "ti", "ft", "IX", "URL", "MT", "ME",
     "HP", "de", "de1", "am", "am1", "ig", "..", "if", "ie", "el", "ds",
-    "as", "pc", "rm", "rr", "nr", "tr",
+    "as", "pc", "PD", "rm", "rr", "nr", "tr",
 }
 
 
@@ -129,7 +129,6 @@ def read_page(path: Path) -> str:
 
 
 def _inline(text: str, strings: Optional[dict[str, str]] = None) -> str:
-    text = _strip_roff_control_escapes(text)
     if strings:
         text = _STRING_REFERENCE.sub(
             lambda match: strings.get(
@@ -137,6 +136,7 @@ def _inline(text: str, strings: Optional[dict[str, str]] = None) -> str:
             ),
             text,
         )
+    text = _strip_roff_control_escapes(text)
 
     def replace(match: re.Match[str]) -> str:
         escape = match.group(0)
@@ -316,7 +316,7 @@ def render_page(text: str) -> str:
                         else _inline(value, strings)
                     )
                 continue
-            if macro in {"pc", "rm", "rr", "nr", "tr"}:
+            if macro in {"pc", "PD", "rm", "rr", "nr", "tr"}:
                 continue
             if macro in {"TH", "nf", "fi", "EX", "EE"}:
                 continue

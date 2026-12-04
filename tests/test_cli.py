@@ -114,7 +114,7 @@ class CliTests(unittest.TestCase):
         )
 
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(result.stdout.strip(), "zman 0.1.18")
+        self.assertEqual(result.stdout.strip(), "zman 0.1.19")
 
     def test_unsupported_page_does_not_fall_back_by_default(self):
         with tempfile.TemporaryDirectory() as temporary_directory:
