@@ -73,6 +73,7 @@ class CliTests(unittest.TestCase):
 
         self.assertEqual(result, 0)
         self.assertTrue(stdout.getvalue().startswith("Usage: zman [section] page\n"))
+        self.assertIn("zman --zotman [arguments...]", stdout.getvalue())
 
     def test_zmanp_runs_as_a_script_from_its_package_directory(self):
         project_root = Path(__file__).parents[1]
@@ -86,42 +87,46 @@ class CliTests(unittest.TestCase):
         )
 
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(result.stdout.strip(), "zman 0.1.11")
+        self.assertEqual(result.stdout.strip(), "zman 0.1.13")
 
-    def test_unsupported_page_is_passed_to_zotman(self):
+    def test_unsupported_page_does_not_fall_back_by_default(self):
         with tempfile.TemporaryDirectory() as temporary_directory:
             man1 = Path(temporary_directory) / "man1"
             man1.mkdir()
             (man1 / "sample.1").write_text(
                 ".TH SAMPLE 1\n.de custom\n", encoding="utf-8"
             )
-            stdout = io.StringIO()
             stderr = io.StringIO()
             with patch.dict(os.environ, {"MANPATH": temporary_directory}):
-                with patch("zman.zmanp.shutil.which", return_value="/tools/zotman"):
-                    with patch("zman.zmanp.subprocess.run") as run:
-                        with contextlib.redirect_stdout(stdout):
-                            with contextlib.redirect_stderr(stderr):
-                                run.return_value.returncode = 23
-                                result = main(["sample"])
-            self.assertEqual(result, 23)
+                with patch("zman.zmanp._fallback") as fallback:
+                    with contextlib.redirect_stderr(stderr):
+                        result = main(["sample"])
+            self.assertEqual(result, 1)
+            self.assertIn("cannot process", stderr.getvalue())
+            fallback.assert_not_called()
 
-            run.assert_called_once_with(["/tools/zotman", "sample"], check=False)
-            self.assertIn("falling back to zotman", stderr.getvalue())
-
-    def test_missing_page_is_passed_to_zotman_without_notice(self):
+    def test_missing_page_does_not_fall_back_by_default(self):
         with tempfile.TemporaryDirectory() as temporary_directory:
             stderr = io.StringIO()
             with patch.dict(os.environ, {"MANPATH": temporary_directory}):
-                with patch("zman.zmanp.shutil.which", return_value="/tools/zotman"):
-                    with patch("zman.zmanp.subprocess.run") as run:
-                        with contextlib.redirect_stderr(stderr):
-                            run.return_value.returncode = 0
-                            result = main(["git-diff"])
+                with patch("zman.zmanp._fallback") as fallback:
+                    with contextlib.redirect_stderr(stderr):
+                        result = main(["git-diff"])
 
-        self.assertEqual(result, 0)
-        self.assertEqual(stderr.getvalue(), "")
-        run.assert_called_once_with(["/tools/zotman", "git-diff"], check=False)
+        self.assertEqual(result, 1)
+        self.assertIn("manual page not found locally", stderr.getvalue())
+        fallback.assert_not_called()
+
+    def test_zotman_option_explicitly_delegates_request(self):
+        with patch("zman.zmanp.shutil.which", return_value="/tools/zotman"):
+            with patch("zman.zmanp.subprocess.run") as run:
+                run.return_value.returncode = 23
+                result = main(["--zotman", "1", "sample"])
+
+        self.assertEqual(result, 23)
+        run.assert_called_once_with(
+            ["/tools/zotman", "1", "sample"], check=False
+        )
 
     def test_supported_page_is_opened_in_viewer_without_fallback(self):
         with tempfile.TemporaryDirectory() as temporary_directory:

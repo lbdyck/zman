@@ -317,14 +317,11 @@ def _draw(
         page_top = 3
         page_height = max(1, height - 5)
     else:
-        _write(
-            screen,
-            0,
-            0,
-            f"c: Build command (F2) | {page.title} | /: search | t: contents | h: help",
-            width - 1,
-            attributes["header"],
+        header = (
+            f"c: Build command (F2) | {page.title} | /: search | "
+            "t: contents | h: help"
         )
+        _write(screen, 0, 0, header.ljust(width - 1), width - 1, attributes["header"])
         instructions = (
             f"c: build command (F2)  Tab: links  Enter: open  "
             f"[{history_position + 1}/{history_length}]"
@@ -410,9 +407,32 @@ def _draw(
         if command_mode
         else "c: build command (F2)  Tab: link  Enter: open  q/Esc: close"
     )
-    _write(screen, height - 1, 0, footer, width - 1, attributes["header"])
+    _write(
+        screen,
+        height - 1,
+        0,
+        footer.ljust(width - 1),
+        width - 1,
+        attributes["footer"],
+    )
     screen.refresh()
     return scroll, page_height
+
+
+def _viewer_color_attributes(curses) -> dict[str, int]:
+    attributes = {"header": curses.A_BOLD, "footer": curses.A_BOLD}
+    try:
+        if not curses.has_colors():
+            return attributes
+        curses.start_color()
+        curses.init_pair(6, curses.COLOR_WHITE, curses.COLOR_BLUE)
+        curses.init_pair(7, curses.COLOR_BLACK, curses.COLOR_CYAN)
+        return {
+            "header": curses.color_pair(6) | curses.A_BOLD,
+            "footer": curses.color_pair(7) | curses.A_BOLD,
+        }
+    except (curses.error, AttributeError):
+        return attributes
 
 
 def _page_screen(
@@ -420,7 +440,7 @@ def _page_screen(
 ) -> Optional[list[str]]:
     screen.keypad(True)
     attributes = {
-        "header": curses.A_BOLD,
+        **_viewer_color_attributes(curses),
         "entry": curses.A_REVERSE | curses.A_BOLD,
         "selected": curses.A_REVERSE | curses.A_BOLD,
         "status": curses.A_BOLD,

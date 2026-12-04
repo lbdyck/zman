@@ -15,22 +15,27 @@ class FakeScreen:
     def __init__(self, keys):
         self.keys = iter(keys)
         self.frames = []
+        self.attribute_frames = []
         self.current = {}
+        self.current_attributes = {}
 
     def keypad(self, _enabled):
         pass
 
     def erase(self):
         self.current = {}
+        self.current_attributes = {}
 
-    def addnstr(self, row, column, text, width, _attribute=0):
+    def addnstr(self, row, column, text, width, attribute=0):
         self.current[(row, column)] = text[:width]
+        self.current_attributes[(row, column)] = attribute
 
     def move(self, _row, _column):
         pass
 
     def refresh(self):
         self.frames.append(dict(self.current))
+        self.attribute_frames.append(dict(self.current_attributes))
 
     def getmaxyx(self):
         return 8, 80
@@ -54,6 +59,31 @@ class ParseCommandTests(unittest.TestCase):
 
 
 class CommandScreenTests(unittest.TestCase):
+    def test_header_and_footer_use_colors_when_terminal_supports_them(self):
+        screen = FakeScreen(["q"])
+        curses = SimpleNamespace(
+            A_BOLD=1,
+            A_REVERSE=2,
+            COLOR_BLACK=0,
+            COLOR_BLUE=4,
+            COLOR_CYAN=6,
+            COLOR_WHITE=7,
+            KEY_BACKSPACE=100,
+            KEY_DC=101,
+            error=RuntimeError,
+            has_colors=lambda: True,
+            start_color=lambda: None,
+            init_pair=lambda *_args: None,
+            color_pair=lambda pair: pair * 16,
+            curs_set=lambda _visibility: None,
+        )
+
+        _page_screen(screen, _page_document("page text", "sample"), None, curses)
+
+        line_attributes = screen.attribute_frames[0]
+        self.assertEqual(line_attributes[(0, 0)], (6 * 16) | curses.A_BOLD)
+        self.assertEqual(line_attributes[(7, 0)], (7 * 16) | curses.A_BOLD)
+
     def test_command_field_stays_visible_while_page_scrolls(self):
         keys = [ord("c"), "e", "c", "h", "o", 103, "\n", "\n"]
         screen = FakeScreen(keys)

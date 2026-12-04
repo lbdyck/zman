@@ -1,6 +1,6 @@
-.TH ZMAN 1 "November 2026" "zman 0.1.11" "User Commands"
+.TH ZMAN 1 "November 2026" "zman 0.1.13" "User Commands"
 .SH NAME
-zman, man \- view manual pages with a zotman fallback
+zman, man \- view manual pages with local viewer and optional zotman delegation
 .SH SYNOPSIS
 .B man
 [\fIsection\fR] \fIpage\fR
@@ -10,6 +10,9 @@ zman, man \- view manual pages with a zotman fallback
 .br
 .B zman
 [\fB\-m\fR \fIpage\fR | \fB\-k\fR \fIkeyword\fR | \fB\-kw\fR \fIword\fR]
+.br
+.B zman
+\fB\-\-zotman\fR [\fIarguments...\fR]
 .br
 .B zman
 [\fIsection\fR] \fIpage\fR
@@ -30,11 +33,9 @@ interactively. The
 .B man
 command is an alias for
 .BR zman .
-If a request or page cannot be rendered, zman invokes
-.B zotman
-with the original arguments, unless
-.B \-v
-is used.
+Page requests use zman's local viewer by default. Use
+.B \-\-zotman
+to explicitly pass a request to zotman.
 .SH OPTIONS
 .TP
 .B \-v, \-\-view [section] page
@@ -56,6 +57,9 @@ Display command usage and exit.
 .TP
 .B \-V, \-\-version
 Display the version and exit.
+.TP
+.B \-\-zotman [arguments...]
+Pass the request directly to zotman instead of using the local viewer.
 .SH SELECTION LIST
 Type characters to filter the list. Use Backspace to remove a character and
 Ctrl+U to clear the filter. Press
@@ -74,7 +78,8 @@ Page Up/Page Down to scroll; g and G go to the top and bottom. Press
 the page as needed, and press Enter to choose Execute or Cancel. Commands run
 only after Execute is selected and are split into arguments without shell
 interpretation. In command entry, Esc returns to the page. Press q or Esc in
-the page viewer to close it.
+the page viewer to close it. The top and bottom instruction lines use terminal
+colors when available.
 .PP
 Press / or ? to search forward or backward through the page, then n or N to
 move between matches. Press t to open the table of contents. Tab and Shift+Tab
@@ -96,8 +101,10 @@ and
 Plain, gzip, bzip2, and xz-compressed pages are supported when the Python
 standard-library codec is available.
 .SH FALLBACK
-Unsupported requests, missing pages, unsupported roff syntax, and page
-read/decompression errors are passed to
+Missing pages, unsupported roff syntax, and page read/decompression errors are
+reported by zman. Use
+.B \-\-zotman
+to pass a request directly to
 .BR zotman .
 For page listing, zman tries a separate
 .B man

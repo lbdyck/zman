@@ -177,9 +177,7 @@ def _requested_page(arguments: list[str]) -> Optional[tuple[str, Optional[str]]]
     return None
 
 
-def _fallback(arguments: list[str], reason: Optional[str] = None) -> int:
-    if reason is not None:
-        print(f"zman: {reason}; falling back to zotman", file=sys.stderr)
+def _fallback(arguments: list[str]) -> int:
     zotman = shutil.which("zotman")
     if zotman is None:
         print("zman: zotman was not found on PATH", file=sys.stderr)
@@ -198,10 +196,11 @@ def _usage() -> str:
         "       zman -m page\n"
         "       zman -k keyword\n"
         "       zman -kw word\n"
+        "       zman --zotman [arguments...]\n"
         "       zman path-to-page\n"
         "       zman\n"
         "With no page, zman lists the results of man -k .\n"
-        "Unsupported requests and pages are passed to zotman unless -v is used.\n"
+        "Page requests use the local viewer; use --zotman to delegate explicitly.\n"
     )
 
 
@@ -307,29 +306,23 @@ def _load_linked_page(
     return title, rendered
 
 
-def _open_page(arguments: list[str], *, force_local: bool = False) -> int:
+def _open_page(arguments: list[str]) -> int:
     request = _requested_page(arguments)
     if request is None:
-        if force_local:
-            print("zman: request is not supported by the local viewer", file=sys.stderr)
-            return 2
-        return _fallback(arguments, "request is not supported locally")
+        print("zman: request is not supported by the local viewer", file=sys.stderr)
+        return 2
 
     page_name, section = request
     page_path = find_page(page_name, section, os.environ)
     if page_path is None:
-        if force_local:
-            print(f"zman: manual page not found locally: {page_name}", file=sys.stderr)
-            return 1
-        return _fallback(arguments)
+        print(f"zman: manual page not found locally: {page_name}", file=sys.stderr)
+        return 1
 
     try:
         rendered = render_page(read_page(page_path))
     except (OSError, UnsupportedPage) as exc:
-        if force_local:
-            print(f"zman: cannot process {page_path}: {exc}", file=sys.stderr)
-            return 1
-        return _fallback(arguments, f"cannot process {page_path}: {exc}")
+        print(f"zman: cannot process {page_path}: {exc}", file=sys.stderr)
+        return 1
 
     try:
         title = f"{page_name}({section})" if section else page_name
@@ -353,12 +346,14 @@ def main(argv: Optional[list[str]] = None) -> int:
 
     if not arguments:
         return _select_from_index(".")
+    if arguments[0] == "--zotman":
+        return _fallback(arguments[1:])
     if arguments[0] in ("-v", "--view"):
         page_arguments = arguments[1:]
         if _requested_page(page_arguments) is None:
             print("zman: -v requires [section] page or a page path", file=sys.stderr)
             return 2
-        return _open_page(page_arguments, force_local=True)
+        return _open_page(page_arguments)
     if arguments[0] in ("-m", "--manpage"):
         if len(arguments) != 2:
             print("zman: -m requires one manual page name", file=sys.stderr)

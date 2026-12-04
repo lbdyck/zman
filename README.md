@@ -5,9 +5,8 @@ independent CLI implementation inspired by [Qman](https://github.com/plp13/qman)
 not a port of its C source or its interactive terminal UI.
 
 The `zman` and `man` commands render plain-text pages and a useful subset of
-roff man-page macros. If a request cannot be handled locally, zman runs
-`zotman` with the original arguments. This lets z/OS Open Tools handle pages
-that need its formatter or database.
+roff man-page macros. Page requests use zman's local interactive viewer by
+default. Use `--zotman` to explicitly delegate a request to z/OS Open Tools.
 
 ## Install without pip
 
@@ -23,12 +22,12 @@ The default prefix is `/usr/local`. To install to a user-writable prefix, run
 copies the Python modules, creates executable `zman` and `man` launchers, and
 installs `zman.1`. If `chtag` is available, it tags installed files as
 ISO8859-1. Ensure the prefix's `bin` directory is on `PATH` and `zotman` is on
-`PATH` for fallback handling. zman automatically searches the installed
-prefix's `share/man` directory; set `MANPATH` to add other manual-page
-locations.
+`PATH` for explicit delegation and keyword indexing. zman automatically
+searches the installed prefix's `share/man` directory; set `MANPATH` to add
+other manual-page locations.
 
 The `man` launcher may replace the usual `man` command when first on `PATH`;
-it invokes `zotman` whenever it cannot render a request.
+it uses zman's local viewer by default.
 
 ## z/OS USS
 
@@ -57,6 +56,7 @@ zman -v printf
 zman -m printf
 zman -k printf
 zman -kw print
+zman --zotman printf
 zman 1 printf
 zman ./my-command.1
 ./src/zman/zmanp.py --version
@@ -68,9 +68,9 @@ With no arguments, `zman` opens an interactive list of available pages. It
 tries a separate `man -k .` command first, then `zotman -k`, and finally scans
 local manual pages if those commands return no usable results.
 
-**`-v, --view [section] page`** opens a page in zman's local interactive viewer
-and does not fall back to zotman. It reports an error if the page is missing or
-cannot be rendered locally.
+**`-v, --view [section] page`** opens a page in zman's local interactive viewer.
+This is also the default for ordinary page requests; missing or unsupported
+pages are reported instead of opening a different pager.
 
 **`-m, --manpage page`** displays one named page or an explicit page path.
 For a simple name, `zman -m manpage` and `zman manpage` display the same page.
@@ -90,11 +90,16 @@ section 1. `zman xx` works the same way for a page named `xx`.
 
 **`-V, --version`** displays the installed zman version and exits.
 
+**`--zotman [arguments...]`** passes the request directly to zotman instead of
+using zman's local viewer.
+
 In the page viewer, press `c` (displayed as `c: Build command`) or F2 to open
 the command-entry field pinned above the page. Enter a command while scrolling,
 press Enter, and choose Execute or Cancel. Commands run only after selecting
 Execute and are split into arguments without shell expansion or shell
 operators. Esc returns to the page; `q` or Esc closes it.
+The viewer's top and bottom instruction lines use terminal colors when
+available.
 
 The page list supports type-to-filter, `/` to find, Ctrl+N/Ctrl+P to move
 between matches, and F1 for an interactive tutorial. The interface uses
@@ -105,9 +110,11 @@ Page lookup uses `MANPATH` when set, then checks the common locations
 Plain, gzip, bzip2, and xz-compressed pages are supported when the corresponding
 Python standard-library codec is available.
 
-Requests that are not supported locally and pages with unsupported roff
-constructs are passed through to `zotman`. If `zotman` is not installed, zman
-prints an error and exits with status 127.
+Missing pages and unsupported roff constructs are reported by zman. Use
+`--zotman` to delegate a page request explicitly. For page listings, zman still
+tries `zotman -k` if the separate `man -k` command is unavailable or unusable.
+If `zotman` is not installed, delegation reports an error and exits with
+status 127.
 
 The page viewer supports pager-style scrolling, a table of contents, navigation
 history, incremental in-page search, and keyboard-openable links to manual
