@@ -9,9 +9,6 @@ zman, man \- view manual pages with a zotman fallback
 [\fB\-m\fR \fIpage\fR | \fB\-k\fR \fIkeyword\fR | \fB\-kw\fR \fIword\fR]
 .br
 .B zman
-\fB\-i\fR [\fIsection\fR] \fIpage\fR
-.br
-.B zman
 [\fIsection\fR] \fIpage\fR
 .br
 .B zman
@@ -38,12 +35,6 @@ with the original arguments.
 .B \-m, \-\-manpage page
 Display the named manual page.
 .TP
-.B \-i, \-\-interactive [section] page
-Display the page with a command-entry field pinned above it. Scroll the page
-while entering a command, then choose Execute or Cancel. Commands run only
-after Execute is selected and are split into arguments without shell
-interpretation.
-.TP
 .B \-k, \-\-keyword keyword
 Display a selectable list of pages matching the keyword.
 .TP
@@ -66,6 +57,15 @@ and previous match.
 Use Up/Down or Page Up/Page Down to move through the list. Press Enter to open
 the selected page, q or Esc to exit, or F1 to display the interactive tutorial.
 The interface uses colors when supported by the terminal.
+.SH PAGE VIEWER
+Manual pages are displayed in an interactive viewer. Use Up/Down or Page
+Up/Page Down to scroll. Press
+.B c
+to open the command-entry field above the page. Enter a command, scroll the
+page as needed, and press Enter to choose Execute or Cancel. Commands run only
+after Execute is selected and are split into arguments without shell
+interpretation. In command entry, Esc returns to the page. Press q or Esc in
+the page viewer to close it.
 .SH PAGE LOOKUP
 Page lookup uses
 .B MANPATH

@@ -1,7 +1,7 @@
 import unittest
 from types import SimpleNamespace
 
-from zman.command_viewer import CommandViewerError, _command_screen, parse_command
+from zman.command_viewer import CommandViewerError, _page_screen, parse_command
 
 
 class FakeScreen:
@@ -48,7 +48,7 @@ class ParseCommandTests(unittest.TestCase):
 
 class CommandScreenTests(unittest.TestCase):
     def test_command_field_stays_visible_while_page_scrolls(self):
-        keys = ["e", "c", "h", "o", 103, "\n", "\n"]
+        keys = ["c", "e", "c", "h", "o", 103, "\n", "\n"]
         screen = FakeScreen(keys)
         curses = SimpleNamespace(
             A_BOLD=1,
@@ -68,7 +68,7 @@ class CommandScreenTests(unittest.TestCase):
             curs_set=lambda _visibility: None,
         )
 
-        result = _command_screen(
+        result = _page_screen(
             screen, [f"line {index}" for index in range(10)], curses
         )
 

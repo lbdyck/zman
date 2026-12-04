@@ -9,7 +9,7 @@ from typing import Optional
 
 
 class CommandViewerError(RuntimeError):
-    """Raised when the interactive command viewer cannot be started."""
+    """Raised when the interactive page viewer cannot be started."""
 
 
 def parse_command(command: str) -> list[str]:
@@ -35,6 +35,7 @@ def _draw(
     cursor: int,
     scroll: int,
     status: str,
+    command_mode: bool,
     confirming: bool,
     selected_option: int,
     attributes: dict[str, int],
@@ -46,30 +47,43 @@ def _draw(
         screen.refresh()
         return scroll, 0
 
-    prompt = "Command: "
-    field_width = max(1, width - len(prompt) - 1)
-    command_text = "".join(command)
-    field_start = max(0, cursor - field_width + 1)
-    visible_command = command_text[field_start : field_start + field_width]
-    _write(screen, 0, 0, prompt, width - 1, attributes["header"])
-    _write(
-        screen,
-        0,
-        len(prompt),
-        visible_command,
-        field_width,
-        attributes["entry"],
-    )
-    screen.move(0, min(width - 2, len(prompt) + cursor - field_start))
+    if command_mode:
+        prompt = "Command: "
+        field_width = max(1, width - len(prompt) - 1)
+        command_text = "".join(command)
+        field_start = max(0, cursor - field_width + 1)
+        visible_command = command_text[field_start : field_start + field_width]
+        _write(screen, 0, 0, prompt, width - 1, attributes["header"])
+        _write(
+            screen,
+            0,
+            len(prompt),
+            visible_command,
+            field_width,
+            attributes["entry"],
+        )
+        screen.move(0, min(width - 2, len(prompt) + cursor - field_start))
+        instructions = (
+            "Left/Right or Tab: choose  Enter: confirm  Esc: return"
+            if confirming
+            else "Enter: review execute options  Up/Down, PgUp/PgDn: scroll"
+        )
+        page_top = 3
+        page_height = max(1, height - 5)
+    else:
+        _write(
+            screen,
+            0,
+            0,
+            "MAN PAGE | c: generate command | Up/Down, PgUp/PgDn: scroll",
+            width - 1,
+            attributes["header"],
+        )
+        instructions = "Press c to build a command; q or Esc closes the page."
+        page_top = 2
+        page_height = max(1, height - 4)
 
-    instructions = (
-        "Left/Right or Tab: choose  Enter: confirm  Esc: return"
-        if confirming
-        else "Enter: review execute options  Up/Down, PgUp/PgDn: scroll"
-    )
     _write(screen, 1, 0, instructions, width - 1, attributes["header"])
-    page_top = 3
-    page_height = max(1, height - 5)
     max_scroll = max(0, len(lines) - page_height)
     scroll = min(max(scroll, 0), max_scroll)
     for row, line in enumerate(lines[scroll : scroll + page_height]):
@@ -90,19 +104,17 @@ def _draw(
             )
     else:
         _write(screen, height - 2, 0, status, width - 1, attributes["status"])
-    _write(
-        screen,
-        height - 1,
-        0,
-        "Esc: cancel  Left/Right: edit command  Ctrl+U: clear",
-        width - 1,
-        attributes["header"],
+    footer = (
+        "Esc: return to page  Left/Right: edit  Ctrl+U: clear"
+        if command_mode
+        else "q or Esc: close page"
     )
+    _write(screen, height - 1, 0, footer, width - 1, attributes["header"])
     screen.refresh()
     return scroll, page_height
 
 
-def _command_screen(screen, lines: list[str], curses) -> Optional[list[str]]:
+def _page_screen(screen, lines: list[str], curses) -> Optional[list[str]]:
     screen.keypad(True)
     attributes = {
         "header": curses.A_BOLD,
@@ -113,11 +125,12 @@ def _command_screen(screen, lines: list[str], curses) -> Optional[list[str]]:
     command: list[str] = []
     cursor = 0
     scroll = 0
-    status = "Type a command, then press Enter to choose Execute or Cancel."
+    status = "Press c to build a command."
+    command_mode = False
     confirming = False
     selected_option = 0
     try:
-        curses.curs_set(1)
+        curses.curs_set(0)
     except curses.error:
         pass
 
@@ -129,6 +142,7 @@ def _command_screen(screen, lines: list[str], curses) -> Optional[list[str]]:
             cursor,
             scroll,
             status,
+            command_mode,
             confirming,
             selected_option,
             attributes,
@@ -157,9 +171,34 @@ def _command_screen(screen, lines: list[str], curses) -> Optional[list[str]]:
                 selected_option = 1 - selected_option
             continue
 
+        if not command_mode:
+            if key in ("\x1b", "q"):
+                return None
+            if key in ("c", "C"):
+                command_mode = True
+                status = "Type a command, then press Enter to choose Execute or Cancel."
+                try:
+                    curses.curs_set(1)
+                except curses.error:
+                    pass
+            elif key == getattr(curses, "KEY_UP", -1):
+                scroll = max(0, scroll - 1)
+            elif key == getattr(curses, "KEY_DOWN", -1):
+                scroll = min(max(0, len(lines) - page_height), scroll + 1)
+            elif key == getattr(curses, "KEY_PPAGE", -1):
+                scroll = max(0, scroll - page_height)
+            elif key == getattr(curses, "KEY_NPAGE", -1):
+                scroll = min(max(0, len(lines) - page_height), scroll + page_height)
+            continue
+
         if key == "\x1b":
-            return None
-        if key in ("\n", "\r", getattr(curses, "KEY_ENTER", -1)):
+            command_mode = False
+            status = "Press c to build a command."
+            try:
+                curses.curs_set(0)
+            except curses.error:
+                pass
+        elif key in ("\n", "\r", getattr(curses, "KEY_ENTER", -1)):
             confirming = True
             selected_option = 0
         elif key == getattr(curses, "KEY_UP", -1):
@@ -193,19 +232,19 @@ def _command_screen(screen, lines: list[str], curses) -> Optional[list[str]]:
             cursor += 1
 
 
-def select_command(page: str) -> Optional[list[str]]:
-    """Show the page with a fixed command field and return confirmed arguments."""
+def view_page(page: str) -> Optional[list[str]]:
+    """View a page and return a command selected from its command builder."""
     try:
         import curses
     except ImportError as exc:
         raise CommandViewerError(
-            "interactive command entry requires Python curses support"
+            "interactive page viewing requires Python curses support"
         ) from exc
     try:
-        return curses.wrapper(_command_screen, page.splitlines(), curses)
+        return curses.wrapper(_page_screen, page.splitlines(), curses)
     except curses.error as exc:
         raise CommandViewerError(
-            f"unable to start the interactive command viewer: {exc}"
+            f"unable to start the interactive page viewer: {exc}"
         ) from exc
 
 

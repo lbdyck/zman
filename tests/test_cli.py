@@ -79,21 +79,20 @@ class CliTests(unittest.TestCase):
         self.assertEqual(stderr.getvalue(), "")
         run.assert_called_once_with(["/tools/zotman", "git-diff"], check=False)
 
-    def test_supported_page_is_rendered_without_fallback(self):
+    def test_supported_page_is_opened_in_viewer_without_fallback(self):
         with tempfile.TemporaryDirectory() as temporary_directory:
             man1 = Path(temporary_directory) / "man1"
             man1.mkdir()
             (man1 / "sample.1").write_text(
                 ".TH SAMPLE 1\n.SH NAME\nsample - example\n", encoding="utf-8"
             )
-            stdout = io.StringIO()
             with patch.dict(os.environ, {"MANPATH": temporary_directory}):
                 with patch("zman.zmanp._fallback") as fallback:
-                    with contextlib.redirect_stdout(stdout):
+                    with patch("zman.zmanp.view_page", return_value=None) as view:
                         result = main(["sample"])
 
             self.assertEqual(result, 0)
-            self.assertIn("sample - example", stdout.getvalue())
+            view.assert_called_once_with("NAME\n\nsample - example\n")
             fallback.assert_not_called()
 
     def test_no_arguments_lists_all_pages_with_dot_keyword(self):
@@ -137,15 +136,14 @@ class CliTests(unittest.TestCase):
             (man1 / "sample.1").write_text(
                 ".TH SAMPLE 1\n.SH NAME\nsample - example\n", encoding="utf-8"
             )
-            stdout = io.StringIO()
             with patch.dict(os.environ, {"MANPATH": temporary_directory}):
-                with contextlib.redirect_stdout(stdout):
+                with patch("zman.zmanp.view_page", return_value=None) as view:
                     result = main(["-m", "sample"])
 
         self.assertEqual(result, 0)
-        self.assertIn("sample - example", stdout.getvalue())
+        view.assert_called_once_with("NAME\n\nsample - example\n")
 
-    def test_interactive_option_runs_only_the_confirmed_command(self):
+    def test_viewer_runs_only_the_selected_command(self):
         with tempfile.TemporaryDirectory() as temporary_directory:
             man1 = Path(temporary_directory) / "man1"
             man1.mkdir()
@@ -154,17 +152,17 @@ class CliTests(unittest.TestCase):
             )
             with patch.dict(os.environ, {"MANPATH": temporary_directory}):
                 with patch(
-                    "zman.zmanp.select_command",
+                    "zman.zmanp.view_page",
                     return_value=["sample", "--long option"],
-                ) as select:
+                ) as view:
                     with patch("zman.zmanp.execute_command", return_value=7) as execute:
-                        result = main(["-i", "sample"])
+                        result = main(["sample"])
 
         self.assertEqual(result, 7)
-        select.assert_called_once_with("NAME\n\nsample - example\n")
+        view.assert_called_once_with("NAME\n\nsample - example\n")
         execute.assert_called_once_with(["sample", "--long option"])
 
-    def test_interactive_option_does_not_execute_cancelled_command(self):
+    def test_viewer_does_not_execute_when_command_builder_is_cancelled(self):
         with tempfile.TemporaryDirectory() as temporary_directory:
             man1 = Path(temporary_directory) / "man1"
             man1.mkdir()
@@ -172,20 +170,12 @@ class CliTests(unittest.TestCase):
                 ".TH SAMPLE 1\n.SH NAME\nsample - example\n", encoding="utf-8"
             )
             with patch.dict(os.environ, {"MANPATH": temporary_directory}):
-                with patch("zman.zmanp.select_command", return_value=None):
+                with patch("zman.zmanp.view_page", return_value=None):
                     with patch("zman.zmanp.execute_command") as execute:
-                        result = main(["--interactive", "sample"])
+                        result = main(["sample"])
 
         self.assertEqual(result, 0)
         execute.assert_not_called()
-
-    def test_interactive_option_requires_a_page(self):
-        stderr = io.StringIO()
-        with contextlib.redirect_stderr(stderr):
-            result = main(["-i"])
-
-        self.assertEqual(result, 2)
-        self.assertIn("-i requires a page name", stderr.getvalue())
 
     def test_missing_zotman_is_reported(self):
         stderr = io.StringIO()
