@@ -119,6 +119,16 @@ after
         self.assertIn("terminal text", rendered)
         self.assertNotIn("typesetter text", rendered)
 
+    def test_closes_conditional_block_with_trailing_comment(self):
+        page = r""".TH SAMPLE 1
+.if n \{\
+.B terminal text
+.\}\" close terminal block
+"""
+        rendered = render_page(page)
+
+        self.assertIn("terminal text", rendered)
+
     def test_renders_hyperlink_macros_for_page_viewer(self):
         rendered = render_page(
             ".TH LINKS 1\n"

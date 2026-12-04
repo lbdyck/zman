@@ -266,11 +266,11 @@ def render_page(text: str) -> str:
             parts = command.split(None, 1)
             macro = parts[0]
             argument = parts[1] if len(parts) == 2 else ""
-            if macro == r"\}":
+            if macro.startswith(r"\}"):
                 if conditional_blocks:
                     conditional_blocks.pop()
                 continue
-            if macro == r"\{":
+            if macro.startswith(r"\{"):
                 conditional_blocks.append(all(conditional_blocks))
                 continue
             if macro == r"\"":
