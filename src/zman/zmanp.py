@@ -190,12 +190,11 @@ def _fallback(arguments: list[str], reason: Optional[str] = None) -> int:
 
 def _usage() -> str:
     return (
-        "Usage: man [section] page\n"
+        "Usage: zman [section] page\n"
         "       zman -v, --view [section] page\n"
         "       zman -m page\n"
         "       zman -k keyword\n"
         "       zman -kw word\n"
-        "       zman [section] page\n"
         "       zman path-to-page\n"
         "       zman\n"
         "With no page, zman lists the results of man -k .\n"

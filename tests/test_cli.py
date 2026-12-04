@@ -51,6 +51,14 @@ class FindPageTests(unittest.TestCase):
 
 
 class CliTests(unittest.TestCase):
+    def test_help_usage_starts_with_zman_command(self):
+        stdout = io.StringIO()
+        with contextlib.redirect_stdout(stdout):
+            result = main(["-h"])
+
+        self.assertEqual(result, 0)
+        self.assertTrue(stdout.getvalue().startswith("Usage: zman [section] page\n"))
+
     def test_zmanp_runs_as_a_script_from_its_package_directory(self):
         project_root = Path(__file__).parents[1]
         package_dir = project_root / "src" / "zman"
@@ -63,7 +71,7 @@ class CliTests(unittest.TestCase):
         )
 
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(result.stdout.strip(), "zman 0.1.6")
+        self.assertEqual(result.stdout.strip(), "zman 0.1.8")
 
     def test_unsupported_page_is_passed_to_zotman(self):
         with tempfile.TemporaryDirectory() as temporary_directory:

@@ -24,6 +24,14 @@ show this help
         self.assertIn("prints hello.", rendered)
         self.assertIn("--help\nshow this help", rendered)
 
+    def test_strips_roff_foreground_and_background_color_escapes(self):
+        page = r""".TH SAMPLE 1
+text \m[red]red\m[] and \M[blue]blue\M[] text
+"""
+        rendered = render_page(page)
+
+        self.assertIn("text red and blue text", rendered)
+
     def test_renders_hyperlink_macros_for_page_viewer(self):
         rendered = render_page(
             ".TH LINKS 1\n"
