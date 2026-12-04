@@ -67,6 +67,11 @@ after
 
         self.assertIn("text before\n after", rendered)
 
+    def test_strips_roff_device_control_escape(self):
+        rendered = render_page(r".TH SAMPLE 1" + "\n" + r"text \X'ps: exec 0' visible")
+
+        self.assertIn("text  visible", rendered)
+
     def test_ignores_roff_page_number_character_request(self):
         rendered = render_page(".TH SAMPLE 1\n.pc %\n.SH NAME\nsample - example\n")
 
@@ -148,7 +153,7 @@ Visible text.
 
     def test_rejects_unknown_roff_escape_for_fallback(self):
         with self.assertRaisesRegex(UnsupportedPage, "unsupported roff escape"):
-            render_page(".TH SAMPLE 1\ntext \\X'unknown'\n")
+            render_page(".TH SAMPLE 1\ntext \\Y'unknown'\n")
 
     def test_project_manpage_uses_supported_macros(self):
         manpage = Path(__file__).parents[1] / "man" / "zman.1"

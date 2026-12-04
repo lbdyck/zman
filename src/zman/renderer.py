@@ -13,7 +13,7 @@ class UnsupportedPage(ValueError):
 
 
 _INLINE_ESCAPES = re.compile(
-    r"\\(?:f\[[^]]+\]|f.|[mM](?:\[[^]]*\]|.)|s(?:\[[+-]?\d+\]|\(\d{2}|[+-]?\d+)|[\\&\-~ 0eudp]|\(.{2}|\[[^]]+\])"
+    r"\\(?:f\[[^]]+\]|f.|[mM](?:\[[^]]*\]|.)|s(?:\[[+-]?\d+\]|\(\d{2}|[+-]?\d+)|[\\&\-~ 0eud]|\(.{2}|\[[^]]+\])"
 )
 _STRING_REFERENCE = re.compile(r"\\\*(?:\((?P<short>.{2})|\[(?P<long>[^]]+)\])")
 _UNKNOWN_ESCAPE = re.compile(r"\\(?:[A-Za-z]|\(.{2}|\[[^]]+\])")
@@ -60,7 +60,7 @@ def _delimited_argument_end(text: str, start: int, delimiter: str) -> Optional[i
     return None
 
 
-def _strip_horizontal_motion(text: str) -> str:
+def _strip_roff_control_escapes(text: str) -> str:
     result: list[str] = []
     index = 0
     while index < len(text):
@@ -72,7 +72,11 @@ def _strip_horizontal_motion(text: str) -> str:
             result.extend(text[index : index + 2])
             index += 2
             continue
-        if index + 2 < len(text) and text[index + 1] == "h":
+        if index + 1 < len(text) and text[index + 1] == "p":
+            result.append("\n")
+            index += 2
+            continue
+        if index + 2 < len(text) and text[index + 1] in {"h", "X"}:
             end = _delimited_argument_end(text, index + 3, text[index + 2])
             if end is not None:
                 index = end + 1
@@ -125,7 +129,7 @@ def read_page(path: Path) -> str:
 
 
 def _inline(text: str, strings: Optional[dict[str, str]] = None) -> str:
-    text = _strip_horizontal_motion(text)
+    text = _strip_roff_control_escapes(text)
     if strings:
         text = _STRING_REFERENCE.sub(
             lambda match: strings.get(
@@ -150,8 +154,6 @@ def _inline(text: str, strings: Optional[dict[str, str]] = None) -> str:
             return " "
         if escape in (r"\u", r"\d"):
             return ""
-        if escape == r"\p":
-            return "\n"
         if escape == r"\e":
             return "\\"
         if escape == r"\\":
