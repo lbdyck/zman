@@ -59,7 +59,7 @@ class ParseCommandTests(unittest.TestCase):
 
 
 class CommandScreenTests(unittest.TestCase):
-    def test_header_and_footer_use_colors_when_terminal_supports_them(self):
+    def test_footer_uses_colors_when_terminal_supports_them(self):
         screen = FakeScreen(["q"])
         curses = SimpleNamespace(
             A_BOLD=1,
@@ -81,7 +81,8 @@ class CommandScreenTests(unittest.TestCase):
         _page_screen(screen, _page_document("page text", "sample"), None, curses)
 
         line_attributes = screen.attribute_frames[0]
-        self.assertEqual(line_attributes[(0, 0)], (6 * 16) | curses.A_BOLD)
+        self.assertEqual(screen.frames[0].get((0, 0)), "page text")
+        self.assertIn("F1 tutorial", screen.frames[0].get((7, 0), ""))
         self.assertEqual(line_attributes[(7, 0)], (7 * 16) | curses.A_BOLD)
 
     def test_command_field_stays_visible_while_page_scrolls(self):
@@ -114,13 +115,13 @@ class CommandScreenTests(unittest.TestCase):
 
         self.assertEqual(result, ["echo"])
         self.assertTrue(
-            any(
-                frame.get((0, 0), "").startswith("c: Build command")
-                for frame in screen.frames
-            )
+            any(frame.get((1, 2)) == "echo" for frame in screen.frames)
         )
         self.assertTrue(
-            any(frame.get((0, 9)) == "echo" for frame in screen.frames)
+            any(
+                frame.get((0, 0), "").startswith("+-- Command")
+                for frame in screen.frames
+            )
         )
         self.assertTrue(any(frame.get((3, 0)) == "line 0" for frame in screen.frames))
         self.assertTrue(any(frame.get((3, 0)) == "line 1" for frame in screen.frames))
@@ -164,9 +165,32 @@ class CommandScreenTests(unittest.TestCase):
         self.assertEqual(requested, [("printf", "1")])
         self.assertTrue(
             any(
-                frame.get((0, 0), "").startswith("c: Build command (F2) | printf(1)")
+                frame.get((6, 0), "").startswith("Opened printf(1)")
                 for frame in screen.frames
             )
+        )
+
+    def test_f1_opens_two_step_viewer_and_command_tutorial(self):
+        screen = FakeScreen([265, "\n", 265, "q"])
+        curses = SimpleNamespace(
+            A_BOLD=1,
+            A_REVERSE=2,
+            KEY_BACKSPACE=100,
+            KEY_DC=101,
+            KEY_ENTER=266,
+            KEY_F1=265,
+            KEY_RIGHT=267,
+            error=RuntimeError,
+            curs_set=lambda _visibility: None,
+        )
+
+        _page_screen(screen, _page_document("page text", "sample"), None, curses)
+
+        self.assertTrue(
+            any(frame.get((0, 0)) == "Manual page viewing" for frame in screen.frames)
+        )
+        self.assertTrue(
+            any(frame.get((0, 0)) == "Creating and running a command" for frame in screen.frames)
         )
 
     def test_search_navigates_matches_and_toc_selects_section(self):

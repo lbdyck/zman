@@ -93,13 +93,14 @@ section 1. `zman xx` works the same way for a page named `xx`.
 **`--zotman [arguments...]`** passes the request directly to zotman instead of
 using zman's local viewer.
 
-In the page viewer, press `c` (displayed as `c: Build command`) or F2 to open
-the command-entry field pinned above the page. Enter a command while scrolling,
-press Enter, and choose Execute or Cancel. Commands run only after selecting
-Execute and are split into arguments without shell expansion or shell
-operators. Esc returns to the page; `q` or Esc closes it.
-The viewer's top and bottom instruction lines use terminal colors when
-available.
+In the page viewer, press `c` or F2 to open the command-entry box at the top
+of the page. Enter a command while scrolling, press Enter, and choose Execute
+or Cancel. Commands run only after selecting Execute and are split into
+arguments without shell expansion or shell operators. Esc returns to the page;
+`q` or Esc closes it. The viewer's instructions are displayed on one line at
+the bottom of the screen.
+Press F1 for a two-part tutorial covering general page viewing and command
+creation.
 
 The page list supports type-to-filter, `/` to find, Ctrl+N/Ctrl+P to move
 between matches, and F1 for an interactive tutorial. The interface uses

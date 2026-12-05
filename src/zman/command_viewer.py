@@ -213,30 +213,56 @@ def _choose_item(screen, curses, title: str, items: list[str]) -> Optional[int]:
             selected = min(len(items) - 1, selected + visible_height)
 
 
-def _show_help(screen, curses) -> None:
-    lines = [
-        "Manual page viewer",
-        "Up/Down, j/k, e/y: scroll one line",
-        "Page Up/Down, b/f, Space: scroll a page",
-        "g/Home and G/End: go to top and bottom",
-        "Left/Right, </>: scroll horizontally",
-        "Tab / Shift+Tab: focus next / previous link",
-        "Enter / o: open the focused link",
-        "[ / ]: back / forward in page history",
-        "t: table of contents  s: history list",
-        "/ and ?: search forward / backward",
-        "n / N: next / previous search match",
-        "c or F2: build a command  h: this help",
-        "q or Esc: close the page",
-        "",
-        "Press any key to return.",
+def _show_tutorial(screen, curses) -> None:
+    tutorials = [
+        [
+            "Manual page viewing",
+            "",
+            "Up/Down or j/k: scroll one line; Page Up/Down: scroll a page",
+            "g / G: go to the top / bottom; Left/Right: scroll horizontally",
+            "/ or ?: search forward / backward; n / N: next / previous match",
+            "Tab / Shift+Tab: focus links; Enter or o: open a focused link",
+            "t: table of contents; [ / ]: page history; s: select history",
+            "q or Esc: close the page",
+        ],
+        [
+            "Creating and running a command",
+            "",
+            "Press c or F2 to open the command box at the top of the page.",
+            "Type a command; use Left/Right, Home/End, and Backspace to edit.",
+            "You can scroll the manual page while the command box is open.",
+            "Press Enter to choose Execute or Cancel; Esc returns to the page.",
+            "Commands run only after you select Execute.",
+            "They are split into arguments without shell expansion or operators.",
+        ],
     ]
+    current = 0
     height, width = screen.getmaxyx()
-    screen.erase()
-    for row, line in enumerate(lines[: max(0, height - 1)]):
-        _write(screen, row, 0, line, width - 1, curses.A_BOLD if row == 0 else 0)
-    screen.refresh()
-    screen.get_wch()
+    while True:
+        screen.erase()
+        for row, line in enumerate(tutorials[current][: max(0, height - 2)]):
+            _write(screen, row, 0, line, width - 1, curses.A_BOLD if row == 0 else 0)
+        _write(
+            screen,
+            height - 1,
+            0,
+            f"Tutorial {current + 1}/2  Left/Right or Enter: switch  F1/Esc: return",
+            width - 1,
+        )
+        screen.refresh()
+        key = screen.get_wch()
+        if key in ("\x1b", "q", "Q", getattr(curses, "KEY_F1", -1)):
+            return
+        if key in (
+            "\n",
+            "\r",
+            " ",
+            getattr(curses, "KEY_ENTER", -1),
+            getattr(curses, "KEY_RIGHT", -1),
+        ):
+            current = min(len(tutorials) - 1, current + 1)
+        elif key == getattr(curses, "KEY_LEFT", -1):
+            current = max(0, current - 1)
 
 
 def _write(screen, row: int, column: int, text: str, width: int, attribute: int = 0):
@@ -282,8 +308,6 @@ def _draw(
     focused_link: Optional[int],
     search_query: str,
     search_active: bool,
-    history_position: int,
-    history_length: int,
     search_matches: list[tuple[int, int]],
 ) -> tuple[int, int]:
     height, width = screen.getmaxyx()
@@ -294,42 +318,43 @@ def _draw(
         return scroll, 0
 
     if command_mode:
-        prompt = "Command: "
-        field_width = max(1, width - len(prompt) - 1)
+        prompt = "| "
+        field_width = max(1, width - len(prompt) - 2)
         command_text = "".join(command)
         field_start = max(0, cursor - field_width + 1)
         visible_command = command_text[field_start : field_start + field_width]
-        _write(screen, 0, 0, prompt, width - 1, attributes["header"])
         _write(
             screen,
             0,
+            0,
+            "+-- Command " + "-" * max(0, width - 14) + "+",
+            width - 1,
+            attributes["header"],
+        )
+        _write(screen, 1, 0, prompt, width - 1, attributes["header"])
+        _write(
+            screen,
+            1,
             len(prompt),
             visible_command,
             field_width,
             attributes["entry"],
         )
-        screen.move(0, min(width - 2, len(prompt) + cursor - field_start))
-        instructions = (
-            "Left/Right or Tab: choose  Enter: confirm  Esc: return"
-            if confirming
-            else "Enter: review execute options  Up/Down, PgUp/PgDn: scroll"
+        _write(screen, 1, width - 2, "|", 1, attributes["header"])
+        _write(
+            screen,
+            2,
+            0,
+            "+" + "-" * (width - 3) + "+",
+            width - 1,
+            attributes["header"],
         )
+        screen.move(1, min(width - 3, len(prompt) + cursor - field_start))
         page_top = 3
         page_height = max(1, height - 5)
     else:
-        header = (
-            f"c: Build command (F2) | {page.title} | /: search | "
-            "t: contents | h: help"
-        )
-        _write(screen, 0, 0, header.ljust(width - 1), width - 1, attributes["header"])
-        instructions = (
-            f"c: build command (F2)  Tab: links  Enter: open  "
-            f"[{history_position + 1}/{history_length}]"
-        )
-        page_top = 2
-        page_height = max(1, height - 4)
-
-    _write(screen, 1, 0, instructions, width - 1, attributes["header"])
+        page_top = 0
+        page_height = max(1, height - 2)
     max_scroll = max(0, len(page.lines) - page_height)
     scroll = min(max(scroll, 0), max_scroll)
     for row, line_number in enumerate(
@@ -402,11 +427,15 @@ def _draw(
                 f"line {min(scroll + 1, len(page.lines))}/{len(page.lines)}"
             )
         _write(screen, height - 2, 0, active_status, width - 1, attributes["status"])
-    footer = (
-        "Enter: confirm  Esc: return  Left/Right: edit  Ctrl+U: clear"
-        if command_mode
-        else "c: build command (F2)  Tab: link  Enter: open  q/Esc: close"
-    )
+    if confirming:
+        footer = "Left/Right or Tab: choose  Enter: confirm  Esc: return"
+    elif command_mode:
+        footer = "Type command  Enter: review execute options  Esc: return  Ctrl+U: clear"
+    else:
+        footer = (
+            "Up/Dn scroll  / search  Tab/Enter links  c command  "
+            "F1 tutorial  q quit"
+        )
     _write(
         screen,
         height - 1,
@@ -494,8 +523,6 @@ def _page_screen(
             focused_link,
             search_query,
             search_active,
-            history_index,
-            len(history),
             search_matches,
         )
         key = screen.get_wch()
@@ -658,6 +685,8 @@ def _page_screen(
             )
         elif key == "\x15":
             scroll = max(0, scroll - max(1, page_height // 2))
+        elif key in ("h", "H", getattr(curses, "KEY_F1", -1)):
+            _show_tutorial(screen, curses)
         elif key in (getattr(curses, "KEY_LEFT", -1), "<"):
             horizontal_scroll = max(0, horizontal_scroll - 8)
         elif key in (getattr(curses, "KEY_RIGHT", -1), ">"):
@@ -750,8 +779,6 @@ def _page_screen(
                 search_matches = []
                 search_match = None
                 status = f"History: {history[history_index].title}"
-        elif key in ("h", "H"):
-            _show_help(screen, curses)
 
 
 def view_page(
