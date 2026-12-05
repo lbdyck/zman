@@ -213,46 +213,62 @@ def _choose_item(screen, curses, title: str, items: list[str]) -> Optional[int]:
             selected = min(len(items) - 1, selected + visible_height)
 
 
-def _show_tutorial(screen, curses) -> None:
+def _show_tutorial(screen, curses, start_page: int = 0) -> None:
     tutorials = [
         [
             "Manual page viewing",
             "",
-            "Up/Down or j/k: scroll one line; Page Up/Down: scroll a page",
-            "g / G: go to the top / bottom; Left/Right: scroll horizontally",
-            "/ or ?: search forward / backward; n / N: next / previous match",
-            "Tab / Shift+Tab: focus links; Enter or o: open a focused link",
-            "t: table of contents; [ / ]: page history; s: select history",
-            "q or Esc: close the page",
+            "- Up/Down, j/k: scroll one line",
+            "- Page Up/Down: scroll one page",
+            "- g / G: jump to the top / bottom",
+            "- Left/Right: scroll horizontally",
+            "- / or ?: search; n / N: next / previous match",
+            "- Tab / Shift+Tab: focus links; Enter / o: open a link",
+            "- t: contents; s: history list; [ / ]: history back / forward",
+            "- q / Esc: close the page",
         ],
         [
             "Creating and running a command",
             "",
-            "Press c or F2 to open the command box at the top of the page.",
-            "Type a command; use Left/Right, Home/End, and Backspace to edit.",
-            "You can scroll the manual page while the command box is open.",
-            "Press Enter to choose Execute or Cancel; Esc returns to the page.",
-            "Commands run only after you select Execute.",
-            "They are split into arguments without shell expansion or operators.",
+            "- From the page, press c or F2 to open the command box.",
+            "- Type a command in the box at the top of the page.",
+            "- Left/Right, Home/End: move the cursor.",
+            "- Backspace/Delete: edit; Ctrl+U: clear the command.",
+            "- Up/Down, Page Up/Down: scroll the manual page.",
+            "- Enter: review the Execute and Cancel options.",
+            "- Select Execute to run; Esc returns without running.",
+            "- Arguments are parsed without shell expansion or operators.",
         ],
     ]
-    current = 0
+    current = start_page
+    scroll = 0
     height, width = screen.getmaxyx()
     while True:
         screen.erase()
-        for row, line in enumerate(tutorials[current][: max(0, height - 2)]):
-            _write(screen, row, 0, line, width - 1, curses.A_BOLD if row == 0 else 0)
+        visible_height = max(0, height - 2)
+        lines = tutorials[current]
+        max_scroll = max(0, len(lines) - visible_height)
+        scroll = min(scroll, max_scroll)
+        for row, line in enumerate(lines[scroll : scroll + visible_height]):
+            attribute = curses.A_BOLD if scroll == 0 and row == 0 else 0
+            _write(screen, row, 0, line, width - 1, attribute)
         _write(
             screen,
             height - 1,
             0,
-            f"Tutorial {current + 1}/2  Left/Right or Enter: switch  F1/Esc: return",
+            f"Tutorial {current + 1}/2  Up/Dn scroll  Left/Right switch  Enter next  F1/Esc return",
             width - 1,
         )
         screen.refresh()
         key = screen.get_wch()
         if key in ("\x1b", "q", "Q", getattr(curses, "KEY_F1", -1)):
             return
+        if key in (getattr(curses, "KEY_UP", -1), getattr(curses, "KEY_DOWN", -1)):
+            delta = -1 if key == getattr(curses, "KEY_UP", -1) else 1
+            scroll = min(max(0, scroll + delta), max_scroll)
+        elif key in (getattr(curses, "KEY_PPAGE", -1), getattr(curses, "KEY_NPAGE", -1)):
+            delta = -visible_height if key == getattr(curses, "KEY_PPAGE", -1) else visible_height
+            scroll = min(max(0, scroll + delta), max_scroll)
         if key in (
             "\n",
             "\r",
@@ -261,8 +277,10 @@ def _show_tutorial(screen, curses) -> None:
             getattr(curses, "KEY_RIGHT", -1),
         ):
             current = min(len(tutorials) - 1, current + 1)
+            scroll = 0
         elif key == getattr(curses, "KEY_LEFT", -1):
             current = max(0, current - 1)
+            scroll = 0
 
 
 def _write(screen, row: int, column: int, text: str, width: int, attribute: int = 0):
@@ -428,9 +446,9 @@ def _draw(
             )
         _write(screen, height - 2, 0, active_status, width - 1, attributes["status"])
     if confirming:
-        footer = "Left/Right or Tab: choose  Enter: confirm  Esc: return"
+        footer = "F1 help  Left/Right or Tab choose  Enter confirm  Esc return"
     elif command_mode:
-        footer = "Type command  Enter: review execute options  Esc: return  Ctrl+U: clear"
+        footer = "F1 help  Enter review  Esc return  Arrows edit/scroll  Ctrl+U clear"
     else:
         footer = (
             "Up/Dn scroll  / search  Tab/Enter links  c command  "
@@ -574,7 +592,9 @@ def _page_screen(
             continue
 
         if confirming:
-            if key == "\x1b":
+            if key == getattr(curses, "KEY_F1", -1):
+                _show_tutorial(screen, curses, start_page=1)
+            elif key == "\x1b":
                 confirming = False
                 status = "Command not executed."
             elif key in ("\n", "\r", getattr(curses, "KEY_ENTER", -1)):
@@ -596,7 +616,9 @@ def _page_screen(
             continue
 
         if command_mode:
-            if key == "\x1b":
+            if key == getattr(curses, "KEY_F1", -1):
+                _show_tutorial(screen, curses, start_page=1)
+            elif key == "\x1b":
                 command_mode = False
                 status = "Command entry closed."
                 try:

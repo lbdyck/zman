@@ -193,6 +193,31 @@ class CommandScreenTests(unittest.TestCase):
             any(frame.get((0, 0)) == "Creating and running a command" for frame in screen.frames)
         )
 
+    def test_f1_in_command_mode_opens_command_tutorial_and_preserves_input(self):
+        screen = FakeScreen(["c", "e", 265, "q", "c", "h", "o", "\n", "\n"])
+        curses = SimpleNamespace(
+            A_BOLD=1,
+            A_REVERSE=2,
+            KEY_BACKSPACE=100,
+            KEY_DC=101,
+            KEY_ENTER=104,
+            KEY_F1=265,
+            error=RuntimeError,
+            curs_set=lambda _visibility: None,
+        )
+
+        result = _page_screen(
+            screen, _page_document("page text", "sample"), None, curses
+        )
+
+        self.assertEqual(result, ["echo"])
+        self.assertTrue(
+            any(
+                frame.get((0, 0)) == "Creating and running a command"
+                for frame in screen.frames
+            )
+        )
+
     def test_search_navigates_matches_and_toc_selects_section(self):
         screen = FakeScreen(["/", "f", "o", "o", "\n", "n", "t", 103, "\n", "q"])
         curses = SimpleNamespace(

@@ -100,7 +100,8 @@ arguments without shell expansion or shell operators. Esc returns to the page;
 `q` or Esc closes it. The viewer's instructions are displayed on one line at
 the bottom of the screen.
 Press F1 for a two-part tutorial covering general page viewing and command
-creation.
+creation. While entering a command, F1 opens the command-creation tutorial
+directly.
 
 The page list supports type-to-filter, `/` to find, Ctrl+N/Ctrl+P to move
 between matches, and F1 for an interactive tutorial. The interface uses
