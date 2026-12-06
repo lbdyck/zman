@@ -31,7 +31,7 @@ installed directories and the standard system directories listed below.
 The `man` launcher may replace the usual `man` command when first on `PATH`;
 it uses zman's local viewer by default.
 
-## z/OS USS
+## z/OS UNIX
 
 The Git attributes keep source and documentation files in LF format and encode
 the working tree as ISO8859-1. The installer uses `chtag` to tag installed

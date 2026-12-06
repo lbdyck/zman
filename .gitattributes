@@ -1,4 +1,4 @@
-# Keep text files portable to z/OS USS.
+# Keep text files portable to z/OS UNIX.
 * text=auto eol=lf
 
 *.py text eol=lf working-tree-encoding=ISO8859-1
