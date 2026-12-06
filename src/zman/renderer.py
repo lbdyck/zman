@@ -29,7 +29,7 @@ _NAMED_CHARS = {
 }
 _MACROS_WITH_TEXT = {"B", "I", "SM", "SB", "BR", "BI", "IR", "RB", "RI"}
 _SUPPORTED_MACROS = _MACROS_WITH_TEXT | {
-    "TH", "SH", "SS", "P", "PP", "LP", "TP", "IP", "br", "sp",
+    "TH", "SH", "SS", "P", "PP", "LP", "TP", "IP", "br", "sp", "it",
     "nf", "fi", "RS", "RE", "EX", "EE", "Xr", "UR", "UE", "Lk", "Mt", "Pa",
     "ad", "na", "hy", "nh", "in", "ti", "ft", "IX", "URL", "MT", "ME",
     "HP", "de", "de1", "am", "am1", "ig", "..", "if", "ie", "el", "ds",
@@ -294,12 +294,27 @@ def _flatten_tbl_tables(lines: list[str]) -> list[str]:
     return flattened
 
 
+def _split_roff_conditional_closers(lines: list[str]) -> list[str]:
+    result: list[str] = []
+    for line in lines:
+        match = re.fullmatch(r"([.'].*?)\s*\\\}\s*", line)
+        if match and match.group(1)[1:].strip():
+            command = match.group(1)[1:].strip()
+            if not command.startswith(r"\}"):
+                result.extend((match.group(1), r".\}"))
+                continue
+        result.append(line)
+    return result
+
+
 def render_page(text: str) -> str:
     """Render a plain-text page or common man macros to terminal-friendly text."""
     text = text.replace("\r\n", "\n").replace("\r", "\n").replace("\x85", "\n")
     if not text.strip():
         raise UnsupportedPage("the manual page is empty")
-    lines = _flatten_tbl_tables(_join_continued_lines(text))
+    lines = _split_roff_conditional_closers(
+        _flatten_tbl_tables(_join_continued_lines(text))
+    )
 
     # Cat pages use backspace overstrikes for emphasis; keep the visible glyph.
     if not any(line.startswith((".", "'")) for line in lines):
@@ -384,7 +399,7 @@ def render_page(text: str) -> str:
                         else _inline(value, strings)
                     )
                 continue
-            if macro in {"pc", "PD", "rm", "rr", "nr", "tr"}:
+            if macro in {"pc", "PD", "rm", "rr", "nr", "tr", "it"}:
                 continue
             if macro in {"TH", "nf", "fi", "EX", "EE"}:
                 continue

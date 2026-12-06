@@ -152,6 +152,27 @@ ll.
 
         self.assertIn("terminal text", rendered)
 
+    def test_closes_conditional_block_after_roff_macro(self):
+        page = r""".TH SAMPLE 1
+.if n \{
+.B inside conditional
+.br\}
+.B outside conditional
+"""
+
+        rendered = render_page(page)
+
+        self.assertIn("inside conditional", rendered)
+        self.assertIn("outside conditional", rendered)
+
+    def test_ignores_input_line_trap_macro(self):
+        rendered = render_page(
+            ".TH SAMPLE 1\n.it 1 ASanTrap\n.B visible text\n"
+        )
+
+        self.assertIn("visible text", rendered)
+        self.assertNotIn("ASanTrap", rendered)
+
     def test_allows_unclosed_active_terminal_conditional_at_eof(self):
         page = ".TH SAMPLE 1\n.if n \\{\n.B terminal text\n"
 
