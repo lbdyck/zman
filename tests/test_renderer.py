@@ -105,6 +105,12 @@ after
         self.assertIn("NAME", rendered)
         self.assertIn("sample - example", rendered)
 
+    def test_ignores_roff_point_size_request(self):
+        rendered = render_page(".TH SAMPLE 1\n.ps 12\n.SH NAME\nsample - example\n")
+
+        self.assertIn("NAME", rendered)
+        self.assertIn("sample - example", rendered)
+
     def test_renders_tbl_rows_without_format_declarations(self):
         page = """.TH SAMPLE 1
 .SH OPTIONS
@@ -137,6 +143,21 @@ ll.
 .B typesetter text
 .\}
 """
+        rendered = render_page(page)
+
+        self.assertIn("terminal text", rendered)
+        self.assertNotIn("typesetter text", rendered)
+
+    def test_renders_else_conditional_with_attached_opening_brace(self):
+        page = r""".TH SAMPLE 1
+.ie t \{
+.B typesetter text
+.\}
+.el\{
+.B terminal text
+.\}
+"""
+
         rendered = render_page(page)
 
         self.assertIn("terminal text", rendered)

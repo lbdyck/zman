@@ -31,7 +31,7 @@ _MACROS_WITH_TEXT = {"B", "I", "SM", "SB", "BR", "BI", "IR", "RB", "RI"}
 _SUPPORTED_MACROS = _MACROS_WITH_TEXT | {
     "TH", "SH", "SS", "P", "PP", "LP", "TP", "IP", "br", "sp", "it",
     "nf", "fi", "RS", "RE", "EX", "EE", "Xr", "UR", "UE", "Lk", "Mt", "Pa",
-    "ad", "na", "hy", "nh", "in", "ti", "ft", "IX", "URL", "MT", "ME",
+    "ad", "na", "hy", "nh", "in", "ti", "ft", "ps", "IX", "URL", "MT", "ME",
     "HP", "de", "de1", "am", "am1", "ig", "..", "if", "ie", "el", "ds",
     "as", "pc", "PD", "rm", "rr", "nr", "tr",
 }
@@ -294,6 +294,16 @@ def _flatten_tbl_tables(lines: list[str]) -> list[str]:
     return flattened
 
 
+def _split_roff_command(command: str) -> tuple[str, str]:
+    parts = command.split(None, 1)
+    macro = parts[0]
+    argument = parts[1] if len(parts) == 2 else ""
+    if macro.endswith(r"\{"):
+        macro = macro[:-2]
+        argument = r"\{" + (f" {argument}" if argument else "")
+    return macro, argument
+
+
 def _split_roff_conditional_closers(lines: list[str]) -> list[str]:
     result: list[str] = []
     for line in lines:
@@ -339,9 +349,7 @@ def render_page(text: str) -> str:
             if not command:
                 output.append("")
                 continue
-            parts = command.split(None, 1)
-            macro = parts[0]
-            argument = parts[1] if len(parts) == 2 else ""
+            macro, argument = _split_roff_command(command)
             if macro.startswith(r"\}"):
                 if conditional_blocks:
                     conditional_blocks.pop()
@@ -378,9 +386,7 @@ def render_page(text: str) -> str:
                     continue
                 if action.startswith((".", "'")):
                     command = action[1:].strip()
-                    parts = command.split(None, 1)
-                    macro = parts[0]
-                    argument = parts[1] if len(parts) == 2 else ""
+                    macro, argument = _split_roff_command(command)
                 else:
                     output.append(_inline(action, strings))
                     continue
@@ -399,7 +405,7 @@ def render_page(text: str) -> str:
                         else _inline(value, strings)
                     )
                 continue
-            if macro in {"pc", "PD", "rm", "rr", "nr", "tr", "it"}:
+            if macro in {"pc", "PD", "rm", "rr", "nr", "tr", "it", "ps"}:
                 continue
             if macro in {"TH", "nf", "fi", "EX", "EE"}:
                 continue
