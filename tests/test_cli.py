@@ -234,6 +234,19 @@ class CliTests(unittest.TestCase):
         load.assert_called_once_with("print")
         select.assert_called_once_with(pages, "print")
 
+    def test_returns_to_page_list_after_viewing_selected_page(self):
+        pages = [ManPage("printf", "1", "format and print data")]
+        with patch("zman.zmanp._load_apropos_pages", return_value=pages):
+            with patch(
+                "zman.zmanp.select_page", side_effect=[pages[0], None]
+            ) as select:
+                with patch("zman.zmanp._open_page", return_value=0) as open_page:
+                    result = main(["-k", "print"])
+
+        self.assertEqual(result, 0)
+        self.assertEqual(select.call_count, 2)
+        open_page.assert_called_once_with(["1", "printf"])
+
     def test_keyword_word_option_filters_whole_words(self):
         pages = [
             ManPage("read", "1", "read from a file"),

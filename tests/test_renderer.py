@@ -212,6 +212,17 @@ ll.
         self.assertNotIn("special device text", rendered)
         self.assertIn("terminal text", rendered)
 
+    def test_evaluates_compound_roff_register_conditions(self):
+        page = r""".TH SAMPLE 1
+.if (\n(rF:(\n(.g==0)) .B fallback text
+.if (\n(.g==1) .B groff-only text
+"""
+
+        rendered = render_page(page)
+
+        self.assertIn("fallback text", rendered)
+        self.assertNotIn("groff-only text", rendered)
+
     def test_renders_hyperlink_macros_for_page_viewer(self):
         rendered = render_page(
             ".TH LINKS 1\n"

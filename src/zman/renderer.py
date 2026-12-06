@@ -194,9 +194,98 @@ def _roff_condition(condition: str) -> bool:
         result = True
     elif re.fullmatch(r"\\n(?:\(.{2}|\[[^]]+\])", value):
         result = False
+    elif re.search(r"[:&=<>]", value) or value.startswith("("):
+        try:
+            result = _roff_expression(value)
+        except ValueError as exc:
+            raise UnsupportedPage(f"unsupported roff condition: {condition}") from exc
     else:
         raise UnsupportedPage(f"unsupported roff condition: {condition}")
     return not result if negate else result
+
+
+def _roff_expression(expression: str) -> bool:
+    expression = re.sub(
+        r"\\n(?:\(.{2}|\[[^]]+\])",
+        "0",
+        expression,
+    )
+    expression = expression.strip()
+
+    while expression.startswith("(") and expression.endswith(")"):
+        depth = 0
+        wraps_expression = True
+        for index, character in enumerate(expression):
+            if character == "(":
+                depth += 1
+            elif character == ")":
+                depth -= 1
+                if depth == 0 and index != len(expression) - 1:
+                    wraps_expression = False
+                    break
+                if depth < 0:
+                    raise ValueError("unbalanced parentheses")
+        if depth != 0:
+            raise ValueError("unbalanced parentheses")
+        if not wraps_expression:
+            break
+        expression = expression[1:-1].strip()
+
+    def split_top_level(operators: tuple[str, ...]) -> Optional[tuple[str, str, str]]:
+        depth = 0
+        index = 0
+        while index < len(expression):
+            character = expression[index]
+            if character == "(":
+                depth += 1
+            elif character == ")":
+                depth -= 1
+                if depth < 0:
+                    raise ValueError("unbalanced parentheses")
+            elif depth == 0:
+                operator = next(
+                    (item for item in operators if expression.startswith(item, index)),
+                    None,
+                )
+                if operator:
+                    return (
+                        expression[:index].strip(),
+                        operator,
+                        expression[index + len(operator) :].strip(),
+                    )
+            index += 1
+        if depth:
+            raise ValueError("unbalanced parentheses")
+        return None
+
+    for operators in ((":",), ("&",)):
+        split = split_top_level(operators)
+        if split:
+            left, operator, right = split
+            left_value = _roff_expression(left)
+            right_value = _roff_expression(right)
+            return left_value or right_value if operator == ":" else left_value and right_value
+
+    comparison = split_top_level((">=", "<=", "==", "!=", "=", ">", "<"))
+    if comparison:
+        left, operator, right = comparison
+        if not re.fullmatch(r"[+-]?\d+", left) or not re.fullmatch(r"[+-]?\d+", right):
+            raise ValueError("non-numeric comparison")
+        left_number = int(left)
+        right_number = int(right)
+        return {
+            "==": left_number == right_number,
+            "=": left_number == right_number,
+            "!=": left_number != right_number,
+            ">=": left_number >= right_number,
+            "<=": left_number <= right_number,
+            ">": left_number > right_number,
+            "<": left_number < right_number,
+        }[operator]
+
+    if not re.fullmatch(r"[+-]?\d+", expression):
+        raise ValueError("invalid numeric expression")
+    return int(expression) != 0
 
 
 def _arguments(text: str) -> str:

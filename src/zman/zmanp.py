@@ -323,14 +323,17 @@ def _select_from_index(keyword: str, whole_word: bool = False) -> int:
     if not pages:
         print(f"zman: no manual pages match {keyword!r}", file=sys.stderr)
         return 1
-    try:
-        selected = select_page(pages, keyword)
-    except SelectionError as exc:
-        print(f"zman: {exc}", file=sys.stderr)
-        return 1
-    if selected is None:
-        return 0
-    return _open_page([selected.section, selected.name])
+    while True:
+        try:
+            selected = select_page(pages, keyword)
+        except SelectionError as exc:
+            print(f"zman: {exc}", file=sys.stderr)
+            return 1
+        if selected is None:
+            return 0
+        result = _open_page([selected.section, selected.name])
+        if result != 0:
+            return result
 
 
 def _load_linked_page(
