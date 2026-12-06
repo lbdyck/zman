@@ -17,6 +17,7 @@ _INLINE_ESCAPES = re.compile(
 )
 _STRING_REFERENCE = re.compile(r"\\\*(?:\((?P<short>.{2})|\[(?P<long>[^]]+)\])")
 _UNKNOWN_ESCAPE = re.compile(r"\\(?:[A-Za-z]|\(.{2}|\[[^]]+\])")
+_ROFF_REGISTER_REFERENCE = re.compile(r"\\n(?:\(.{2}|\[[^]]+\]|[A-Za-z0-9])")
 _DELIMITED_ESCAPES = {"h", "v", "w", "l", "L", "D", "X", "o", "b"}
 _NAMED_CHARS = {
     "em": "\u2014",
@@ -192,7 +193,7 @@ def _roff_condition(condition: str) -> bool:
         result = False
     elif value == "1":
         result = True
-    elif re.fullmatch(r"\\n(?:\(.{2}|\[[^]]+\])", value):
+    elif _ROFF_REGISTER_REFERENCE.fullmatch(value):
         result = False
     elif re.search(r"[:&=<>]", value) or value.startswith("("):
         try:
@@ -205,11 +206,7 @@ def _roff_condition(condition: str) -> bool:
 
 
 def _roff_expression(expression: str) -> bool:
-    expression = re.sub(
-        r"\\n(?:\(.{2}|\[[^]]+\])",
-        "0",
-        expression,
-    )
+    expression = _ROFF_REGISTER_REFERENCE.sub("0", expression)
     expression = expression.strip()
 
     while expression.startswith("(") and expression.endswith(")"):

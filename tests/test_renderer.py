@@ -204,12 +204,14 @@ ll.
     def test_skips_condition_using_unset_roff_register(self):
         page = r""".TH SAMPLE 1
 .if \n()Y .B special device text
+.if \nF .B single-character register text
 .B terminal text
 """
 
         rendered = render_page(page)
 
         self.assertNotIn("special device text", rendered)
+        self.assertNotIn("single-character register text", rendered)
         self.assertIn("terminal text", rendered)
 
     def test_evaluates_compound_roff_register_conditions(self):
