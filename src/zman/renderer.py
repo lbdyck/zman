@@ -235,12 +235,71 @@ def _join_continued_lines(text: str) -> list[str]:
     return lines
 
 
+def _tbl_macro(line: str) -> tuple[Optional[str], str]:
+    if not line.startswith((".", "'")):
+        return None, ""
+    command = line[1:].strip()
+    if not command:
+        return None, ""
+    parts = command.split(None, 1)
+    return parts[0], parts[1] if len(parts) == 2 else ""
+
+
+def _flatten_tbl_tables(lines: list[str]) -> list[str]:
+    flattened: list[str] = []
+    index = 0
+    while index < len(lines):
+        macro, options = _tbl_macro(lines[index])
+        if macro != "TS":
+            flattened.append(lines[index])
+            index += 1
+            continue
+
+        end = index + 1
+        while end < len(lines) and _tbl_macro(lines[end])[0] != "TE":
+            end += 1
+        if end == len(lines):
+            flattened.extend(lines[index:])
+            break
+
+        delimiter = "\t"
+        if options:
+            option_line = options
+        elif index + 1 < end and lines[index + 1].rstrip().endswith(";"):
+            option_line = lines[index + 1].strip()
+            index += 1
+        else:
+            option_line = ""
+        tab_option = re.search(r"tab\((.)\)", option_line)
+        if tab_option:
+            delimiter = tab_option.group(1)
+
+        in_format = True
+        for table_line in lines[index + 1 : end]:
+            table_macro, _ = _tbl_macro(table_line)
+            if table_macro == "T&":
+                in_format = True
+                continue
+            if in_format:
+                if table_line.rstrip().endswith("."):
+                    in_format = False
+                continue
+            if re.fullmatch(r"\s*(?:_+|=+|-+)\s*", table_line):
+                continue
+            cells = table_line.split(delimiter)
+            cells = [cell for cell in cells if cell.strip() not in {"", r"\^"}]
+            if cells:
+                flattened.append("  ".join(cells))
+        index = end + 1
+    return flattened
+
+
 def render_page(text: str) -> str:
     """Render a plain-text page or common man macros to terminal-friendly text."""
     text = text.replace("\r\n", "\n").replace("\r", "\n").replace("\x85", "\n")
     if not text.strip():
         raise UnsupportedPage("the manual page is empty")
-    lines = _join_continued_lines(text)
+    lines = _flatten_tbl_tables(_join_continued_lines(text))
 
     # Cat pages use backspace overstrikes for emphasis; keep the visible glyph.
     if not any(line.startswith((".", "'")) for line in lines):

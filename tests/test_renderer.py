@@ -105,6 +105,29 @@ after
         self.assertIn("NAME", rendered)
         self.assertIn("sample - example", rendered)
 
+    def test_renders_tbl_rows_without_format_declarations(self):
+        page = """.TH SAMPLE 1
+.SH OPTIONS
+.TS
+tab(:);
+ll.
+--short:show the short format
+--branch:show branch information
+_
+.T&
+ll.
+--verbose:show more details
+.TE
+"""
+
+        rendered = render_page(page)
+
+        self.assertIn("--short  show the short format", rendered)
+        self.assertIn("--branch  show branch information", rendered)
+        self.assertIn("--verbose  show more details", rendered)
+        self.assertNotIn("tab(:)", rendered)
+        self.assertNotIn("ll.", rendered)
+
     def test_renders_only_active_roff_conditional_blocks(self):
         page = r""".TH SAMPLE 1
 .if n \{
