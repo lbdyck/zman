@@ -225,6 +225,18 @@ ll.
         self.assertIn("fallback text", rendered)
         self.assertNotIn("groff-only text", rendered)
 
+    def test_renders_pod_verbatim_blocks_literally(self):
+        page = """.TH SAMPLE 1
+.Vb 1
+.B this is literal code
+.Ve
+.B formatted text
+"""
+
+        rendered = render_page(page)
+
+        self.assertEqual(rendered, ".B this is literal code\nformatted text\n")
+
     def test_renders_hyperlink_macros_for_page_viewer(self):
         rendered = render_page(
             ".TH LINKS 1\n"

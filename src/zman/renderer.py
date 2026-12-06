@@ -32,7 +32,8 @@ _MACROS_WITH_TEXT = {"B", "I", "SM", "SB", "BR", "BI", "IR", "RB", "RI"}
 _SUPPORTED_MACROS = _MACROS_WITH_TEXT | {
     "TH", "SH", "SS", "P", "PP", "LP", "TP", "IP", "br", "sp", "it",
     "nf", "fi", "RS", "RE", "EX", "EE", "Xr", "UR", "UE", "Lk", "Mt", "Pa",
-    "ad", "na", "hy", "nh", "in", "ti", "ft", "ps", "IX", "URL", "MT", "ME",
+    "ad", "na", "hy", "nh", "in", "ti", "ft", "ps", "Vb", "Ve", "IX", "URL",
+    "MT", "ME",
     "HP", "de", "de1", "am", "am1", "ig", "..", "if", "ie", "el", "ds",
     "as", "pc", "PD", "rm", "rr", "nr", "tr",
 }
@@ -424,11 +425,21 @@ def render_page(text: str) -> str:
     strings: dict[str, str] = {}
     previous_condition: Optional[bool] = None
     skipping_definition = False
+    in_verbatim = False
     conditional_blocks: list[bool] = []
     for line in lines:
         if skipping_definition:
             if line.strip() == "..":
                 skipping_definition = False
+            continue
+        if in_verbatim:
+            if line.startswith((".", "'")):
+                macro, _ = _split_roff_command(line[1:].strip())
+                if macro == "Ve":
+                    in_verbatim = False
+                    continue
+            if all(conditional_blocks):
+                output.append(_inline(line, strings))
             continue
         if line.startswith((".", "'")):
             command = line[1:].strip()
@@ -494,6 +505,11 @@ def render_page(text: str) -> str:
             if macro in {"pc", "PD", "rm", "rr", "nr", "tr", "it", "ps"}:
                 continue
             if macro in {"TH", "nf", "fi", "EX", "EE"}:
+                continue
+            if macro == "Vb":
+                in_verbatim = True
+                continue
+            if macro == "Ve":
                 continue
             if macro == "Xr":
                 reference = _arguments(argument).split()
