@@ -37,7 +37,8 @@ _SECTION_PATTERN = re.compile(r"^[0-9][A-Za-z0-9]*$")
 
 def _man_directories(env: dict[str, str]) -> list[Path]:
     configured = env.get("MANPATH")
-    roots = configured.split(os.pathsep) if configured else list(_DEFAULT_MANPATH)
+    roots = configured.split(os.pathsep) if configured else []
+    roots.extend(_DEFAULT_MANPATH)
     prefix = Path(__file__).resolve().parents[3]
     installed_roots = (prefix / "share" / "man", prefix.parent / "share" / "man")
     roots = list(
@@ -199,9 +200,11 @@ def _usage() -> str:
     return (
         "Usage: zman [section] page\n"
         "       zman -v, --view [section] page\n"
-        "       zman -m page\n"
+        "       zman -m, --manpage page\n"
         "       zman -k keyword\n"
         "       zman -kw word\n"
+        "       zman -h, --help\n"
+        "       zman -V, --version\n"
         "       zman --zotman [arguments...]\n"
         "       zman path-to-page\n"
         "       zman\n"
@@ -407,6 +410,10 @@ def main(argv: Optional[list[str]] = None) -> int:
             print("zman: -k requires a keyword", file=sys.stderr)
             return 2
         return _select_from_index(" ".join(arguments[1:]))
+    if arguments[0].startswith("-"):
+        print(f"zman: unknown option: {arguments[0]}", file=sys.stderr)
+        print(_usage(), end="", file=sys.stderr)
+        return 2
     return _open_page(arguments)
 
 

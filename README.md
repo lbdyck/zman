@@ -24,7 +24,9 @@ installs `zman.1`. If `chtag` is available, it tags installed files as
 ISO8859-1. Ensure the prefix's `bin` directory is on `PATH` and `zotman` is on
 `PATH` for explicit delegation and keyword indexing. zman automatically
 searches the installed prefix's `share/man` and the adjacent `share/man`
-directory; set `MANPATH` to add other manual-page locations.
+directory. `MANPATH` adds colon-separated manual-page roots (or
+semicolon-separated roots on systems where `os.pathsep` is `;`) to those
+installed directories and the standard system directories listed below.
 
 The `man` launcher may replace the usual `man` command when first on `PATH`;
 it uses zman's local viewer by default.
@@ -91,7 +93,7 @@ section 1. `zman xx` works the same way for a page named `xx`.
 **`-V, --version`** displays the installed zman version and exits.
 
 **`--zotman [arguments...]`** passes the request directly to zotman instead of
-using zman's local viewer.
+using zman's local viewer. Remaining arguments are passed unchanged.
 
 In the page viewer, press `c` or F2 to open the command-entry box at the top
 of the page. Enter a command while scrolling, press Enter, and choose Execute
@@ -108,7 +110,7 @@ between matches, and F1 for an interactive tutorial. The interface uses
 terminal colors when available and falls back to monochrome attributes.
 
 Page lookup searches the installed prefix's man directories and any paths in
-`MANPATH`. If `MANPATH` is not set, it also checks `/usr/share/man`,
+`MANPATH`. It also checks `/usr/share/man`,
 `/usr/local/share/man`, `/usr/man`, and `/usr/local/man`. Plain, gzip, bzip2,
 and xz-compressed pages are supported when the corresponding Python
 standard-library codec is available. If a page is not found in those
@@ -116,10 +118,16 @@ locations, zman asks a separate `man` command for its local path and still
 renders the page in zman's viewer.
 
 Missing pages and unsupported roff constructs are reported by zman. Use
-`--zotman` to delegate a page request explicitly. For page listings, zman still
+`zman --zotman <request>` to delegate a page request explicitly. For page listings, zman still
 tries `zotman -k` if the separate `man -k` command is unavailable or unusable.
 If `zotman` is not installed, delegation reports an error and exits with
 status 127.
+
+For a page name, installed/manual-page directories take precedence over a
+same-named executable or working-file name. An explicit path is resolved
+directly. Paths may be plain, gzip, bzip2, or xz-compressed pages. The
+selection and viewer also support page links with explicit `name(section)`
+references.
 
 The page viewer supports pager-style scrolling, a table of contents, navigation
 history, incremental in-page search, and keyboard-openable links to manual
@@ -129,6 +137,19 @@ one.
 
 The page viewer, page-selection screen, and command-entry screen require Python
 with the standard-library `curses` module.
+
+The command entry area is an argument builder, not a shell. Commands are split
+with Python `shlex`, so quoted argument groups are preserved. Shell expansion,
+operators, pipes, redirection, and environment expansion are not performed.
+Only the command selected as Execute is run.
+
+## Exit status
+
+- `0`: successful completion, or cancelled interactive selection/viewing.
+- `1`: manual page or keyword lookup failed, the page could not be rendered,
+  or no matches were found.
+- `2`: invalid command-line usage or an unknown option.
+- `127`: a required external command such as `zotman` was unavailable.
 
 ## Development
 

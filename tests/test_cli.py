@@ -13,6 +13,34 @@ from zman.selection import ManPage
 
 
 class FindPageTests(unittest.TestCase):
+    def test_manpath_adds_configured_roots_to_standard_roots(self):
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            root = Path(temporary_directory)
+            configured = root / "configured" / "man1"
+            configured.mkdir(parents=True)
+            (configured / "configured.1").write_text(
+                ".TH CONFIGURED 1\n", encoding="utf-8"
+            )
+
+            with patch(
+                "zman.zmanp._DEFAULT_MANPATH",
+                (str(root / "standard"),),
+            ):
+                standard = root / "standard" / "man1"
+                standard.mkdir(parents=True)
+                (standard / "standard.1").write_text(
+                    ".TH STANDARD 1\n", encoding="utf-8"
+                )
+                env = {"MANPATH": str(root / "configured")}
+                self.assertEqual(
+                    find_page("configured", None, env),
+                    configured / "configured.1",
+                )
+                self.assertEqual(
+                    find_page("standard", None, env),
+                    standard / "standard.1",
+                )
+
     def test_finds_page_in_manpath_and_section(self):
         with tempfile.TemporaryDirectory() as temporary_directory:
             man1 = Path(temporary_directory) / "man1"
@@ -93,6 +121,17 @@ class FindPageTests(unittest.TestCase):
 
 
 class CliTests(unittest.TestCase):
+    def test_unknown_option_reports_usage_and_exit_status_2(self):
+        stdout = io.StringIO()
+        stderr = io.StringIO()
+        with contextlib.redirect_stdout(stdout):
+            with contextlib.redirect_stderr(stderr):
+                result = main(["--unknown"])
+
+        self.assertEqual(result, 2)
+        self.assertIn("unknown option: --unknown", stderr.getvalue())
+        self.assertIn("Usage: zman", stderr.getvalue())
+
     def test_help_usage_starts_with_zman_command(self):
         stdout = io.StringIO()
         with contextlib.redirect_stdout(stdout):

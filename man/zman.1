@@ -1,4 +1,4 @@
-.TH ZMAN 1 "December 2026" "zman 0.1.23" "User Commands"
+.TH ZMAN 1 "December 2026" "zman 0.1.24" "User Commands"
 .SH NAME
 zman, man \- view manual pages with local viewer and optional zotman delegation
 .SH SYNOPSIS
@@ -60,6 +60,7 @@ Display the version and exit.
 .TP
 .B \-\-zotman [arguments...]
 Pass the request directly to zotman instead of using the local viewer.
+Remaining arguments are passed unchanged.
 .SH SELECTION LIST
 Type characters to filter the list. Use Backspace to remove a character and
 Ctrl+U to clear the filter. Press
@@ -92,19 +93,22 @@ the same tutorial.
 .SH PAGE LOOKUP
 Page lookup checks the installed prefix, its adjacent share directory, and
 .B MANPATH
-when set. If
+when set, as additional roots. Whether or not
 .B MANPATH
-is not set, zman also checks
+is set, zman also checks
 .IR /usr/share/man ,
 .IR /usr/local/share/man ,
 .IR /usr/man ,
 and
 .IR /usr/local/man .
+MANPATH entries are separated by the platform path separator.
 Plain, gzip, bzip2, and xz-compressed pages are supported when the Python
 standard-library codec is available.
 If a page is not found directly, zman asks a separate
 .B man
 command for its local path and displays that file in zman's viewer.
+For a page name, manual-page directories take precedence over a same-named
+working file or executable. An explicit page path is resolved directly.
 .SH FALLBACK
 Missing pages, unsupported roff syntax, and page read/decompression errors are
 reported by zman. Use
@@ -134,5 +138,23 @@ Python 3.9 or newer. The selection list and page viewer require a Python build
 with the
 .B curses
 module. The viewer otherwise uses the Python standard library.
+.SH EXIT STATUS
+.TP
+.B 0
+Successful completion, or cancelled interactive selection/viewing.
+.TP
+.B 1
+Lookup, keyword-index, or page-render failure, or no matches.
+.TP
+.B 2
+Invalid command-line usage or unknown option.
+.TP
+.B 127
+A required external command was unavailable.
+.SH COMMAND ENTRY
+Command entry builds arguments rather than invoking a shell. Arguments are
+split with Python shlex parsing, preserving quoted argument groups. Shell
+expansion, operators, pipes, redirection, and environment expansion are not
+performed. Only the Execute option runs the command.
 .SH LICENSE
 Distributed under the MIT License.
