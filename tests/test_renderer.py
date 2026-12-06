@@ -153,7 +153,7 @@ ll.
 .ie t \{
 .B typesetter text
 .\}
-.el\{
+.el\{\
 .B terminal text
 .\}
 """

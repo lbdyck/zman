@@ -298,8 +298,8 @@ def _split_roff_command(command: str) -> tuple[str, str]:
     parts = command.split(None, 1)
     macro = parts[0]
     argument = parts[1] if len(parts) == 2 else ""
-    if macro.endswith(r"\{"):
-        macro = macro[:-2]
+    if macro.endswith(r"\{") or macro.endswith("\\{\\"):
+        macro = macro[:-3] if macro.endswith("\\{\\") else macro[:-2]
         argument = r"\{" + (f" {argument}" if argument else "")
     return macro, argument
 
