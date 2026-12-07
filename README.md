@@ -6,7 +6,9 @@ not a port of its C source or its interactive terminal UI.
 
 The `zman` and `man` commands render plain-text pages and a useful subset of
 roff man-page macros. Page requests use zman's local interactive viewer by
-default. Use `--zotman` to explicitly delegate a request to z/OS Open Tools.
+default. If a local page file cannot be resolved, zman retrieves the page from
+z/OS Open Tools (`zotman`) and displays it in the local viewer. Use `--zotman`
+to delegate a request directly.
 The local renderer joins wrapped source lines into paragraphs, keeps inline
 formatting macros in the same paragraph, and wraps text to the terminal width.
 The interactive viewer colorizes the name and description, section headings,
@@ -85,8 +87,9 @@ terminals and local z/OS sessions without an SSH terminal, it prints the
 matching page list instead of starting the curses selector.
 
 **`-v, --view [section] page`** opens a page in zman's local interactive viewer.
-This is also the default for ordinary page requests; missing or unsupported
-pages are reported instead of opening a different pager.
+This is also the default for ordinary page requests. If local lookup cannot
+resolve a page file, zman retrieves formatted output from zotman and opens it
+in the viewer. Unsupported syntax in a resolved local file is reported.
 
 **`-m, --manpage page`** displays one named page or an explicit page path.
 For a simple name, `zman -m manpage` and `zman manpage` display the same page.
@@ -137,13 +140,15 @@ Page lookup searches the installed prefix's man directories and any paths in
 and xz-compressed pages are supported when the corresponding Python
 standard-library codec is available. If a page is not found in those
 locations, zman asks a separate `man` command for its local path and still
-renders the page in zman's viewer.
+renders the page in zman's viewer. If no usable local path is available, zman
+asks zotman for formatted page output and shows it in the same viewer.
 
-Missing pages and unsupported roff constructs are reported by zman. Use
-`zman --zotman <request>` to delegate a page request explicitly. For page listings, zman still
-tries `zotman -k` if the separate `man -k` command is unavailable or unusable.
-If `zotman` is not installed, delegation reports an error and exits with
-status 127.
+Pages that cannot be found by either source, unsupported local roff constructs,
+and page read/decompression errors are reported by zman. Use
+`zman --zotman <request>` to delegate a page request directly. For page
+listings, zman still tries `zotman -k` if the separate `man -k` command is
+unavailable or unusable. If `zotman` is not installed, delegation reports an
+error and exits with status 127.
 
 For a page name, installed/manual-page directories take precedence over a
 same-named executable or working-file name. An explicit path is resolved

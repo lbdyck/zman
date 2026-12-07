@@ -303,14 +303,41 @@ def _find_page_with_man(
         if identity is None or identity[0] != name or (
             section is not None and identity[1] != section
         ):
-            print(
-                f"zman: man -w returned a path that does not match "
-                f"{name!r}: {path}",
-                file=sys.stderr,
-            )
             continue
         return path
     return None
+
+
+def _read_page_with_zotman(
+    name: str, section: Optional[str], env: Mapping[str, str]
+) -> Optional[str]:
+    zotman = shutil.which("zotman")
+    if zotman is None:
+        print("zman: zotman was not found on PATH", file=sys.stderr)
+        return None
+    command = [zotman]
+    if section is not None:
+        command.append(section)
+    command.append(name)
+    try:
+        result = subprocess.run(
+            command,
+            check=False,
+            capture_output=True,
+            text=True,
+            env={**os.environ, **env},
+        )
+    except OSError as exc:
+        print(f"zman: unable to run zotman: {exc}", file=sys.stderr)
+        return None
+    if result.returncode != 0:
+        error = result.stderr.strip() or f"zotman exited with status {result.returncode}"
+        print(f"zman: unable to retrieve {name}: {error}", file=sys.stderr)
+        return None
+    if not result.stdout.strip():
+        print(f"zman: zotman returned no page content for {name}", file=sys.stderr)
+        return None
+    return result.stdout
 
 
 def _apropos_commands(keyword: str) -> list[list[str]]:
@@ -396,12 +423,18 @@ def _load_linked_page(
     name: str, section: Optional[str]
 ) -> Optional[tuple[str, str]]:
     page_path = find_page(name, section, os.environ)
-    if page_path is None:
-        return None
     try:
-        rendered = render_page(read_page(page_path))
+        page_text = (
+            read_page(page_path)
+            if page_path is not None
+            else _read_page_with_zotman(name, section, os.environ)
+        )
+        if page_text is None:
+            return None
+        rendered = render_page(page_text)
     except (OSError, UnsupportedPage) as exc:
-        raise CommandViewerError(f"cannot process linked page {page_path}: {exc}") from exc
+        source = page_path if page_path is not None else f"zotman output for {name}"
+        raise CommandViewerError(f"cannot process linked page {source}: {exc}") from exc
     title = f"{name}({section})" if section else name
     return title, rendered
 
@@ -414,14 +447,22 @@ def _open_page(arguments: list[str], plain: bool = False) -> int:
 
     page_name, section = request
     page_path = find_page(page_name, section, os.environ)
-    if page_path is None:
-        print(f"zman: manual page not found locally: {page_name}", file=sys.stderr)
-        return 1
-
     try:
-        rendered = render_page(read_page(page_path))
+        page_text = (
+            read_page(page_path)
+            if page_path is not None
+            else _read_page_with_zotman(page_name, section, os.environ)
+        )
+        if page_text is None:
+            print(
+                f"zman: manual page not found locally or through zotman: {page_name}",
+                file=sys.stderr,
+            )
+            return 1
+        rendered = render_page(page_text)
     except (OSError, UnsupportedPage) as exc:
-        print(f"zman: cannot process {page_path}: {exc}", file=sys.stderr)
+        source = page_path if page_path is not None else f"zotman output for {page_name}"
+        print(f"zman: cannot process {source}: {exc}", file=sys.stderr)
         return 1
 
     if plain or _is_line_mode_terminal():

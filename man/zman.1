@@ -1,4 +1,4 @@
-.TH ZMAN 1 "December 2026" "zman 0.1.32" "User Commands"
+.TH ZMAN 1 "December 2026" "zman 0.1.33" "User Commands"
 .SH NAME
 zman, man \- view manual pages with local viewer and optional zotman delegation
 .SH SYNOPSIS
@@ -39,17 +39,20 @@ interactively. The
 .B man
 command is an alias for
 .BR zman .
-Page requests use zman's local viewer by default. Use
+Page requests use zman's local viewer by default. If no local page file can be
+resolved, zman retrieves formatted page output from zotman and displays it in
+the local viewer. Use
 .B \-\-zotman
-to explicitly pass a request to zotman.
+to pass a request directly to zotman.
 In 3270/dumb terminals and local z/OS sessions without an SSH terminal,
 page requests are printed as plain text and page searches list matches
 without opening a curses screen.
 .SH OPTIONS
 .TP
 .B \-v, \-\-view [section] page
-Open the page in zman's local viewer without falling back to zotman. Reports an
-error if the page cannot be rendered locally.
+Open the page in zman's local viewer. If no local page file can be resolved,
+zman retrieves formatted page output from zotman. Unsupported syntax in a
+resolved local file is reported.
 .TP
 .B \-m, \-\-manpage page
 Display the named manual page.
@@ -128,12 +131,14 @@ Plain, gzip, bzip2, and xz-compressed pages are supported when the Python
 standard-library codec is available.
 If a page is not found directly, zman asks a separate
 .B man
-command for its local path and displays that file in zman's viewer.
+command for its local path and displays that file in zman's viewer. If no
+usable local path is available, zman retrieves formatted output from zotman.
 For a page name, manual-page directories take precedence over a same-named
 working file or executable. An explicit page path is resolved directly.
 .SH FALLBACK
-Missing pages, unsupported roff syntax, and page read/decompression errors are
-reported by zman. Use
+Unsupported local roff syntax and page read/decompression errors are reported
+by zman. If neither local lookup nor zotman can provide a page, zman reports
+the lookup failure. Use
 .B \-\-zotman
 to pass a request directly to
 .BR zotman .

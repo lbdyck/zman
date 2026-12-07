@@ -89,7 +89,10 @@ def _page_document(text: str, title: str) -> _Page:
                 if not lines[index].strip():
                     break
                 name_lines.add(index)
-        elif heading in {"OPTION", "OPTIONS"}:
+        elif (
+            heading in {"OPTION", "OPTIONS"}
+            or heading.endswith(" OPTIONS")
+        ):
             option_lines.update(
                 index for index in term_lines if start < index < end
             )

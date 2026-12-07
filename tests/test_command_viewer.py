@@ -128,7 +128,7 @@ class CommandScreenTests(unittest.TestCase):
         )
         page = _page_document(
             "NAME\nsample - a useful command\n\n"
-            "OPTIONS\n\n--help\n    Show help.\n",
+            "ALL OPTIONS\n\n--help\n    Show help.\n",
             "sample",
         )
 
