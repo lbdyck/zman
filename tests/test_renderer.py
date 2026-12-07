@@ -7,6 +7,27 @@ from zman.renderer import UnsupportedPage, _inline, read_page, render_page
 
 
 class RenderPageTests(unittest.TestCase):
+    def test_representative_zos_and_zopen_manual_page_corpus(self):
+        fixtures = Path(__file__).parent / "fixtures" / "manpages"
+        expectations = {
+            "zos-command.1": (
+                "zoscmd - report the status of a data set",
+                "Display numeric identifiers in the report.",
+                "zoscmd -n USER.DATA",
+            ),
+            "zopen-tools.1": (
+                "ready  the environment is initialized",
+                "man(1)",
+                "Support page (https://example.invalid/support)",
+            ),
+        }
+
+        for filename, expected_text in expectations.items():
+            with self.subTest(page=filename):
+                rendered = render_page(read_page(fixtures / filename))
+                for text in expected_text:
+                    self.assertIn(text, rendered)
+
     def test_renders_common_man_macros_and_inline_escapes(self):
         page = """.TH SAMPLE 1
 .SH NAME

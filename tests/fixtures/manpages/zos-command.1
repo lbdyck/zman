@@ -1,0 +1,18 @@
+.TH ZOSCMD 1 "December 2026" "z/OS UNIX" "User Commands"
+.SH NAME
+zoscmd \- report the status of a data set
+.SH SYNOPSIS
+.B zoscmd
+.RI [ \-n ] data_set
+.SH DESCRIPTION
+The \fBzoscmd\fR command displays a \fIread-only\fR status report.
+.PP
+Use \fB\-n\fR to show numeric identifiers.
+.SH OPTIONS
+.TP
+.B \-n
+Display numeric identifiers in the report.
+.SH EXAMPLE
+.nf
+zoscmd -n USER.DATA
+.fi

@@ -1,4 +1,4 @@
-.TH ZMAN 1 "December 2026" "zman 0.1.25" "User Commands"
+.TH ZMAN 1 "December 2026" "zman 0.1.26" "User Commands"
 .SH NAME
 zman, man \- view manual pages with local viewer and optional zotman delegation
 .SH SYNOPSIS
@@ -10,6 +10,9 @@ zman, man \- view manual pages with local viewer and optional zotman delegation
 .br
 .B zman
 [\fB\-m\fR \fIpage\fR | \fB\-k\fR \fIkeyword\fR | \fB\-kw\fR \fIword\fR]
+.br
+.B zman
+\fB\-\-plain\fR [\fIsection\fR] \fIpage\fR
 .br
 .B zman
 \fB\-\-zotman\fR [\fIarguments...\fR]
@@ -36,6 +39,9 @@ command is an alias for
 Page requests use zman's local viewer by default. Use
 .B \-\-zotman
 to explicitly pass a request to zotman.
+In 3270/dumb terminals and local z/OS sessions without an SSH terminal,
+page requests are printed as plain text and page searches list matches
+without opening a curses screen.
 .SH OPTIONS
 .TP
 .B \-v, \-\-view [section] page
@@ -44,6 +50,14 @@ error if the page cannot be rendered locally.
 .TP
 .B \-m, \-\-manpage page
 Display the named manual page.
+.TP
+.B \-\-plain [section] page
+Print a rendered manual page directly without opening the interactive viewer.
+With
+.BR \-k " or " \-kw ,
+print matching page names and descriptions instead of opening the selection
+screen. This mode is selected automatically on 3270/dumb terminals and local
+z/OS sessions without an SSH terminal.
 .TP
 .B \-k, \-\-keyword keyword
 Display a selectable list of pages matching the keyword.
@@ -70,7 +84,8 @@ and previous match.
 .PP
 Use Up/Down or Page Up/Page Down to move through the list. Press Enter to open
 the selected page, q or Esc to exit, or F1 to display the interactive tutorial.
-The interface uses colors when supported by the terminal.
+The interface uses colors when supported by the terminal. In plain mode,
+matching pages are printed one per line.
 .SH PAGE VIEWER
 Manual pages are displayed in an interactive viewer. Use Up/Down, j/k, or
 Page Up/Page Down to scroll; g and G go to the top and bottom. Press
@@ -90,6 +105,7 @@ references, URLs, email addresses, and existing local paths. Use [ and ] to
 move backward and forward through page history, or s to select a history entry.
 Press F1 for a two-part tutorial on page viewing and command creation; h opens
 the same tutorial.
+In plain mode, the rendered page is written to standard output instead.
 .SH PAGE LOOKUP
 Page lookup checks the installed prefix, its adjacent share directory, and
 .B MANPATH
@@ -137,7 +153,8 @@ as ISO8859-1; see the project README for the commands.
 Python 3.9 or newer. The selection list and page viewer require a Python build
 with the
 .B curses
-module. The viewer otherwise uses the Python standard library.
+module. Use plain mode on terminals without full-screen support; it does not
+require curses.
 .SH EXIT STATUS
 .TP
 .B 0

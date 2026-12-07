@@ -56,6 +56,7 @@ zman
 zman printf
 zman -v printf
 zman -m printf
+zman --plain printf
 zman -k printf
 zman -kw print
 zman --zotman printf
@@ -68,7 +69,9 @@ zman ./my-command.1
 
 With no arguments, `zman` opens an interactive list of available pages. It
 tries a separate `man -k .` command first, then `zotman -k`, and finally scans
-local manual pages if those commands return no usable results.
+local manual pages if those commands return no usable results. In 3270/dumb
+terminals and local z/OS sessions without an SSH terminal, it prints the
+matching page list instead of starting the curses selector.
 
 **`-v, --view [section] page`** opens a page in zman's local interactive viewer.
 This is also the default for ordinary page requests; missing or unsupported
@@ -78,8 +81,14 @@ pages are reported instead of opening a different pager.
 For a simple name, `zman -m manpage` and `zman manpage` display the same page.
 Use `-m` when explicitly requesting one page or path.
 
+**`--plain [section] page`** prints the rendered page directly, without opening
+the interactive viewer. It is also selected automatically in 3270/dumb
+terminals and local z/OS sessions without an SSH terminal. Combine it with
+`-k` or `-kw` to print matching page names and descriptions without a selector.
+
 **`-k, --keyword keyword`** opens a selectable list of pages matching the
-keyword in the page name or description.
+keyword in the page name or description. In plain mode, matches are printed
+one per line; run `zman [section] page` to display a result.
 
 **`-kw word`** opens a selectable list where the whole word matches the page
 name or description.
@@ -135,8 +144,9 @@ pages, URLs, email addresses, and existing local paths. Press `h` in the viewer
 for its key reference; use Tab and Shift+Tab to focus links and Enter to open
 one.
 
-The page viewer, page-selection screen, and command-entry screen require Python
-with the standard-library `curses` module.
+The interactive page viewer, page-selection screen, and command-entry screen
+require Python with the standard-library `curses` module. `--plain` and the
+automatic line-mode fallback do not require curses.
 
 The command entry area is an argument builder, not a shell. Commands are split
 with Python `shlex`, so quoted argument groups are preserved. Shell expansion,

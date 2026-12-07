@@ -1,6 +1,7 @@
 import contextlib
 import io
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -8,6 +9,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
+from zman import __version__
 from zman.zmanp import _apropos_commands, _load_apropos_pages, find_page, main
 from zman.selection import ManPage
 
@@ -121,6 +123,73 @@ class FindPageTests(unittest.TestCase):
 
 
 class CliTests(unittest.TestCase):
+    def test_version_matches_project_metadata_and_manpage(self):
+        project_root = Path(__file__).parents[1]
+        pyproject = (project_root / "pyproject.toml").read_text(encoding="utf-8")
+        version_match = re.search(r'(?m)^version = "([^"]+)"$', pyproject)
+        man_header = (project_root / "man" / "zman.1").read_text(
+            encoding="utf-8"
+        ).splitlines()[0]
+
+        self.assertIsNotNone(version_match)
+        self.assertEqual(version_match.group(1), __version__)
+        self.assertIn(f'"zman {__version__}"', man_header)
+
+    def test_plain_option_prints_page_without_opening_viewer(self):
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            man1 = Path(temporary_directory) / "man1"
+            man1.mkdir()
+            (man1 / "sample.1").write_text(
+                ".TH SAMPLE 1\n.SH NAME\nsample - plain output\n",
+                encoding="utf-8",
+            )
+            stdout = io.StringIO()
+            with patch.dict(os.environ, {"MANPATH": temporary_directory}):
+                with patch("zman.zmanp.view_page") as view:
+                    with contextlib.redirect_stdout(stdout):
+                        result = main(["--plain", "sample"])
+
+        self.assertEqual(result, 0)
+        self.assertIn("sample - plain output", stdout.getvalue())
+        view.assert_not_called()
+
+    def test_local_zos_page_request_uses_plain_output_with_term_xterm(self):
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            man1 = Path(temporary_directory) / "man1"
+            man1.mkdir()
+            (man1 / "sample.1").write_text(
+                ".TH SAMPLE 1\n.SH NAME\nsample - OMVS output\n",
+                encoding="utf-8",
+            )
+            stdout = io.StringIO()
+            with patch.dict(
+                os.environ,
+                {"MANPATH": temporary_directory, "TERM": "xterm"},
+                clear=True,
+            ):
+                with patch("zman.zmanp.sys.platform", "zos"):
+                    with patch("zman.zmanp.view_page") as view:
+                        with contextlib.redirect_stdout(stdout):
+                            result = main(["sample"])
+
+        self.assertEqual(result, 0)
+        self.assertIn("sample - OMVS output", stdout.getvalue())
+        view.assert_not_called()
+
+    def test_local_zos_keyword_query_prints_matches_without_selector(self):
+        pages = [ManPage("printf", "1", "format and print data")]
+        stdout = io.StringIO()
+        with patch.dict(os.environ, {"TERM": "xterm"}, clear=True):
+            with patch("zman.zmanp.sys.platform", "zos"):
+                with patch("zman.zmanp._load_apropos_pages", return_value=pages):
+                    with patch("zman.zmanp.select_page") as select:
+                        with contextlib.redirect_stdout(stdout):
+                            result = main(["-k", "print"])
+
+        self.assertEqual(result, 0)
+        self.assertIn("printf(1) - format and print data", stdout.getvalue())
+        select.assert_not_called()
+
     def test_unknown_option_reports_usage_and_exit_status_2(self):
         stdout = io.StringIO()
         stderr = io.StringIO()
