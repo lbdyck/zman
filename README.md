@@ -33,6 +33,8 @@ searches the installed prefix's `share/man` and the adjacent `share/man`
 directory. `MANPATH` adds colon-separated manual-page roots (or
 semicolon-separated roots on systems where `os.pathsep` is `;`) to those
 installed directories and the standard system directories listed below.
+MANPATH entries containing `%L` are expanded using the active message locale,
+with the `C` locale also searched as a fallback.
 
 The `man` launcher may replace the usual `man` command when first on `PATH`;
 it uses zman's local viewer by default.

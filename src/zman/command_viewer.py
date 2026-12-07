@@ -61,7 +61,7 @@ def _page_document(text: str, title: str) -> _Page:
         if 2 <= len(line.strip()) <= 60
         and any(char.isalpha() for char in line)
         and line.strip() == line.strip().upper()
-        and not line.strip().startswith(("HTTP", "HTTPS"))
+        and not _URL.match(line.strip())
     ]
     section_line_numbers = {line_number for _heading, line_number in sections}
     section_patterns = [

@@ -38,6 +38,24 @@ _SECTION_PATTERN = re.compile(r"^[0-9][A-Za-z0-9]*$")
 def _man_directories(env: dict[str, str]) -> list[Path]:
     configured = env.get("MANPATH")
     roots = configured.split(os.pathsep) if configured else []
+    locale_name = (
+        env.get("LC_ALL")
+        or env.get("LC_MESSAGES")
+        or env.get("LANG")
+        or "C"
+    )
+    locale_name = re.split(r"[.@]", locale_name, maxsplit=1)[0]
+    if not locale_name or locale_name == "POSIX":
+        locale_name = "C"
+    expanded_roots: list[str] = []
+    for root in roots:
+        if "%L" not in root:
+            expanded_roots.append(root)
+            continue
+        expanded_roots.append(root.replace("%L", locale_name))
+        if locale_name != "C":
+            expanded_roots.append(root.replace("%L", "C"))
+    roots = expanded_roots
     roots.extend(_DEFAULT_MANPATH)
     prefix = Path(__file__).resolve().parents[3]
     installed_roots = (prefix / "share" / "man", prefix.parent / "share" / "man")

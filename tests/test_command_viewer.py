@@ -353,6 +353,17 @@ class PageNavigationTests(unittest.TestCase):
             any(link.kind == "section" and link.line == 1 for link in page.links)
         )
 
+    def test_http_protocol_heading_is_not_confused_with_a_url(self):
+        page = _page_document(
+            "PROTOCOLS\nHTTP(S)\nMQTT\nHTTPS://EXAMPLE.INVALID\n",
+            "curl(1)",
+        )
+
+        headings = [heading for heading, _line in page.sections]
+        self.assertIn("HTTP(S)", headings)
+        self.assertIn("MQTT", headings)
+        self.assertNotIn("HTTPS://EXAMPLE.INVALID", headings)
+
 
 if __name__ == "__main__":
     unittest.main()

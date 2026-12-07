@@ -58,6 +58,21 @@ class FindPageTests(unittest.TestCase):
             self.assertEqual(find_page("sample", "3", env), page3)
             self.assertEqual(find_page("sample", None, env), page1)
 
+    def test_expands_locale_placeholder_in_manpath(self):
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            root = Path(temporary_directory)
+            man1 = root / "C" / "man1"
+            man1.mkdir(parents=True)
+            page = man1 / "printf.1"
+            page.write_text(".TH PRINTF 1\n", encoding="utf-8")
+
+            env = {
+                "MANPATH": str(root / "%L"),
+                "LC_ALL": "C.UTF-8",
+            }
+
+            self.assertEqual(find_page("printf", None, env), page)
+
     def test_page_name_prefers_manpath_over_same_named_working_file(self):
         with tempfile.TemporaryDirectory() as temporary_directory:
             root = Path(temporary_directory)
