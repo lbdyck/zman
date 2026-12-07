@@ -33,6 +33,7 @@ class _Page:
     lines: list[str]
     links: list[_PageLink]
     sections: list[tuple[str, int]]
+    term_lines: frozenset[int]
 
 
 _MAN_REFERENCE = re.compile(
@@ -47,6 +48,11 @@ PageLoader = Callable[[str, Optional[str]], Optional[tuple[str, str]]]
 def _page_document(text: str, title: str) -> _Page:
     lines = text.splitlines()
     links: list[_PageLink] = []
+    term_lines = frozenset(
+        line_number
+        for line_number, line in enumerate(lines[:-1])
+        if line and not line.startswith(" ") and lines[line_number + 1].startswith("    ")
+    )
     sections = [
         (line.strip(), index)
         for index, line in enumerate(lines)
@@ -135,7 +141,7 @@ def _page_document(text: str, title: str) -> _Page:
                         heading,
                     )
                 )
-    return _Page(title, lines, links, sections)
+    return _Page(title, lines, links, sections, term_lines)
 
 
 def parse_command(command: str) -> list[str]:
@@ -375,6 +381,7 @@ def _draw(
         page_height = max(1, height - 2)
     max_scroll = max(0, len(page.lines) - page_height)
     scroll = min(max(scroll, 0), max_scroll)
+    section_lines = {line_number for _heading, line_number in page.sections}
     for row, line_number in enumerate(
         range(scroll, min(len(page.lines), scroll + page_height))
     ):
@@ -385,6 +392,13 @@ def _draw(
             0,
             line[horizontal_scroll:],
             width - 1,
+            (
+                attributes["section"]
+                if line_number in section_lines
+                else attributes["term"]
+                if line_number in page.term_lines
+                else 0
+            ),
         )
         for match_line, match_start in search_matches:
             if match_line != line_number:
@@ -467,7 +481,13 @@ def _draw(
 
 
 def _viewer_color_attributes(curses) -> dict[str, int]:
-    attributes = {"header": curses.A_BOLD, "footer": curses.A_BOLD}
+    bold = curses.A_BOLD
+    attributes = {
+        "header": bold,
+        "footer": bold,
+        "section": bold | getattr(curses, "A_UNDERLINE", 0),
+        "term": bold,
+    }
     try:
         if not curses.has_colors():
             return attributes
@@ -477,6 +497,8 @@ def _viewer_color_attributes(curses) -> dict[str, int]:
         return {
             "header": curses.color_pair(6) | curses.A_BOLD,
             "footer": curses.color_pair(7) | curses.A_BOLD,
+            "section": attributes["section"],
+            "term": attributes["term"],
         }
     except (curses.error, AttributeError):
         return attributes

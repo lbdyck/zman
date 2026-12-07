@@ -59,6 +59,23 @@ class ParseCommandTests(unittest.TestCase):
 
 
 class CommandScreenTests(unittest.TestCase):
+    def test_page_sections_and_definition_terms_use_man_like_emphasis(self):
+        screen = FakeScreen(["q"])
+        curses = SimpleNamespace(
+            A_BOLD=1,
+            A_REVERSE=2,
+            A_UNDERLINE=4,
+            error=RuntimeError,
+            curs_set=lambda _visibility: None,
+        )
+        page = _page_document("OPTIONS\n\n--help\n    Show help.\n", "sample")
+
+        _page_screen(screen, page, None, curses)
+
+        attributes = screen.attribute_frames[0]
+        self.assertEqual(attributes[(0, 0)], curses.A_BOLD | curses.A_UNDERLINE)
+        self.assertEqual(attributes[(2, 0)], curses.A_BOLD)
+
     def test_footer_uses_colors_when_terminal_supports_them(self):
         screen = FakeScreen(["q"])
         curses = SimpleNamespace(
