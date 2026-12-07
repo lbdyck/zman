@@ -9,9 +9,10 @@ roff man-page macros. Page requests use zman's local interactive viewer by
 default. Use `--zotman` to explicitly delegate a request to z/OS Open Tools.
 The local renderer joins wrapped source lines into paragraphs, keeps inline
 formatting macros in the same paragraph, and wraps text to the terminal width.
-The interactive viewer emphasizes section headings and definition terms;
-inline bold/italic styling is not fully reproduced. Use `--zotman` for the
-system's full man-page formatting.
+The interactive viewer colorizes the name and description, section headings,
+and options when the terminal supports colors, and retains text emphasis
+otherwise. Inline bold/italic styling is not fully reproduced. Use `--zotman`
+for the system's full man-page formatting.
 
 ## Install without pip
 
@@ -107,7 +108,9 @@ section 1. `zman xx` works the same way for a page named `xx`.
 
 **`-h, --help`** displays command usage and exits.
 
-**`-V, --version`** displays the installed zman version and exits.
+**`-V, --version`** displays the installed zman version and exits. `-v` with
+no arguments is also a version alias; `-v [section] page` continues to open a
+page in the viewer.
 
 **`--zotman [arguments...]`** passes the request directly to zotman instead of
 using zman's local viewer. Remaining arguments are passed unchanged.

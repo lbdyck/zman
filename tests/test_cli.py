@@ -135,6 +135,21 @@ class CliTests(unittest.TestCase):
         self.assertEqual(version_match.group(1), __version__)
         self.assertIn(f'"zman {__version__}"', man_header)
 
+    def test_short_v_without_arguments_displays_version(self):
+        stdout = io.StringIO()
+        with contextlib.redirect_stdout(stdout):
+            result = main(["-v"])
+
+        self.assertEqual(result, 0)
+        self.assertEqual(stdout.getvalue(), f"zman {__version__}\n")
+
+    def test_short_v_with_page_still_opens_viewer(self):
+        with patch("zman.zmanp._open_page", return_value=0) as open_page:
+            result = main(["-v", "sample"])
+
+        self.assertEqual(result, 0)
+        open_page.assert_called_once_with(["sample"], plain=False)
+
     def test_plain_option_prints_page_without_opening_viewer(self):
         with tempfile.TemporaryDirectory() as temporary_directory:
             man1 = Path(temporary_directory) / "man1"

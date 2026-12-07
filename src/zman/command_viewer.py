@@ -34,6 +34,8 @@ class _Page:
     links: list[_PageLink]
     sections: list[tuple[str, int]]
     term_lines: frozenset[int]
+    name_lines: frozenset[int]
+    option_lines: frozenset[int]
 
 
 _MAN_REFERENCE = re.compile(
@@ -69,6 +71,27 @@ def _page_document(text: str, title: str) -> _Page:
         )
         for heading, line_number in sections
     ]
+    name_lines: set[int] = set()
+    option_lines: set[int] = set()
+    for section_index, (heading, start) in enumerate(sections):
+        end = (
+            sections[section_index + 1][1]
+            if section_index + 1 < len(sections)
+            else len(lines)
+        )
+        if heading == "NAME":
+            content_start = next(
+                (index for index in range(start + 1, end) if lines[index].strip()),
+                end,
+            )
+            for index in range(content_start, end):
+                if not lines[index].strip():
+                    break
+                name_lines.add(index)
+        elif heading in {"OPTION", "OPTIONS"}:
+            option_lines.update(
+                index for index in term_lines if start < index < end
+            )
     for line_number, line in enumerate(lines):
         occupied: list[tuple[int, int]] = []
         candidates: list[_PageLink] = []
@@ -141,7 +164,15 @@ def _page_document(text: str, title: str) -> _Page:
                         heading,
                     )
                 )
-    return _Page(title, lines, links, sections, term_lines)
+    return _Page(
+        title,
+        lines,
+        links,
+        sections,
+        term_lines,
+        frozenset(name_lines),
+        frozenset(option_lines),
+    )
 
 
 def parse_command(command: str) -> list[str]:
@@ -395,6 +426,10 @@ def _draw(
             (
                 attributes["section"]
                 if line_number in section_lines
+                else attributes["name"]
+                if line_number in page.name_lines
+                else attributes["option"]
+                if line_number in page.option_lines
                 else attributes["term"]
                 if line_number in page.term_lines
                 else 0
@@ -486,6 +521,8 @@ def _viewer_color_attributes(curses) -> dict[str, int]:
         "header": bold,
         "footer": bold,
         "section": bold | getattr(curses, "A_UNDERLINE", 0),
+        "name": bold,
+        "option": bold,
         "term": bold,
     }
     try:
@@ -494,12 +531,27 @@ def _viewer_color_attributes(curses) -> dict[str, int]:
         curses.start_color()
         curses.init_pair(6, curses.COLOR_WHITE, curses.COLOR_BLUE)
         curses.init_pair(7, curses.COLOR_BLACK, curses.COLOR_CYAN)
-        return {
+        colored = {
             "header": curses.color_pair(6) | curses.A_BOLD,
             "footer": curses.color_pair(7) | curses.A_BOLD,
             "section": attributes["section"],
+            "name": attributes["name"],
+            "option": attributes["option"],
             "term": attributes["term"],
         }
+        if getattr(curses, "COLOR_PAIRS", 0) > 10:
+            for pair, foreground in (
+                (8, curses.COLOR_GREEN),
+                (9, curses.COLOR_CYAN),
+                (10, curses.COLOR_YELLOW),
+            ):
+                curses.init_pair(pair, foreground, curses.COLOR_BLACK)
+            colored.update(
+                section=curses.color_pair(9) | attributes["section"],
+                name=curses.color_pair(8) | curses.A_BOLD,
+                option=curses.color_pair(10) | curses.A_BOLD,
+            )
+        return colored
     except (curses.error, AttributeError):
         return attributes
 

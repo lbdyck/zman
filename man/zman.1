@@ -1,4 +1,4 @@
-.TH ZMAN 1 "December 2026" "zman 0.1.29" "User Commands"
+.TH ZMAN 1 "December 2026" "zman 0.1.30" "User Commands"
 .SH NAME
 zman, man \- view manual pages with local viewer and optional zotman delegation
 .SH SYNOPSIS
@@ -28,8 +28,9 @@ zman, man \- view manual pages with local viewer and optional zotman delegation
 .B zman
 is a lightweight manual-page viewer for z/OS UNIX. It renders plain text and
 a subset of common roff man-page macros.
-In the interactive viewer, section headings and definition terms are
-emphasized; inline bold and italic styling is not fully reproduced.
+In the interactive viewer, the name and description, section headings, and
+options are colorized when supported by the terminal. Inline bold and italic
+styling is not fully reproduced.
 .PP
 With no page argument, zman obtains the page list by running
 .B "man -k ."
@@ -72,7 +73,8 @@ the page name or description.
 Display command usage and exit.
 .TP
 .B \-V, \-\-version
-Display the version and exit.
+Display the version and exit. \-v with no arguments is also an alias; with a
+page argument, \-v selects the local viewer.
 .TP
 .B \-\-zotman [arguments...]
 Pass the request directly to zotman instead of using the local viewer.

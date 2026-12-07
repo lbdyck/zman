@@ -84,6 +84,8 @@ class CommandScreenTests(unittest.TestCase):
             COLOR_BLACK=0,
             COLOR_BLUE=4,
             COLOR_CYAN=6,
+            COLOR_GREEN=2,
+            COLOR_YELLOW=3,
             COLOR_WHITE=7,
             KEY_BACKSPACE=100,
             KEY_DC=101,
@@ -101,6 +103,44 @@ class CommandScreenTests(unittest.TestCase):
         self.assertEqual(screen.frames[0].get((0, 0)), "page text")
         self.assertIn("F1 tutorial", screen.frames[0].get((7, 0), ""))
         self.assertEqual(line_attributes[(7, 0)], (7 * 16) | curses.A_BOLD)
+
+    def test_name_sections_and_option_labels_use_distinct_colors(self):
+        screen = FakeScreen(["q"])
+        curses = SimpleNamespace(
+            A_BOLD=1,
+            A_REVERSE=2,
+            A_UNDERLINE=4,
+            COLOR_BLACK=0,
+            COLOR_BLUE=4,
+            COLOR_CYAN=6,
+            COLOR_GREEN=2,
+            COLOR_PAIRS=64,
+            COLOR_YELLOW=3,
+            COLOR_WHITE=7,
+            KEY_BACKSPACE=100,
+            KEY_DC=101,
+            error=RuntimeError,
+            has_colors=lambda: True,
+            start_color=lambda: None,
+            init_pair=lambda *_args: None,
+            color_pair=lambda pair: pair * 16,
+            curs_set=lambda _visibility: None,
+        )
+        page = _page_document(
+            "NAME\nsample - a useful command\n\n"
+            "OPTIONS\n\n--help\n    Show help.\n",
+            "sample",
+        )
+
+        _page_screen(screen, page, None, curses)
+
+        attributes = screen.attribute_frames[0]
+        self.assertEqual(attributes[(1, 0)], (8 * 16) | curses.A_BOLD)
+        self.assertEqual(
+            attributes[(3, 0)],
+            (9 * 16) | curses.A_BOLD | curses.A_UNDERLINE,
+        )
+        self.assertEqual(attributes[(5, 0)], (10 * 16) | curses.A_BOLD)
 
     def test_command_field_stays_visible_while_page_scrolls(self):
         keys = [ord("c"), "e", "c", "h", "o", 103, "\n", "\n"]

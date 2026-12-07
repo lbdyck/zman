@@ -213,7 +213,9 @@ def _is_line_mode_terminal() -> bool:
 def _usage() -> str:
     return (
         "Usage: zman [section] page\n"
-        "       zman -v, --view [section] page\n"
+        "       zman -v [section] page\n"
+        "       zman -v\n"
+        "       zman --view [section] page\n"
         "       zman -m, --manpage page\n"
         "       zman --plain [section] page\n"
         "       zman -k keyword\n"
@@ -225,6 +227,7 @@ def _usage() -> str:
         "       zman path-to-page\n"
         "       zman\n"
         "With no page, zman lists the results of man -k .\n"
+        "-v without a page displays the version, like --version.\n"
         "--plain prints pages or keyword matches without opening a curses screen.\n"
         "Page requests use the local viewer; use --zotman to delegate explicitly.\n"
     )
@@ -416,7 +419,7 @@ def main(argv: Optional[list[str]] = None) -> int:
     if arguments in (["-h"], ["--help"]):
         print(_usage(), end="")
         return 0
-    if arguments in (["-V"], ["--version"]):
+    if arguments in (["-V"], ["--version"], ["-v"]):
         print(f"zman {__version__}")
         return 0
 
