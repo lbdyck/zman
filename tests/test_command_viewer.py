@@ -346,6 +346,13 @@ class PageNavigationTests(unittest.TestCase):
             [(link.kind, link.target) for link in page.links],
         )
 
+    def test_section_heading_is_not_overridden_by_overlapping_heading_link(self):
+        page = _page_document("PROTOCOLS\nFTP(S)\nFTP\n", "curl(1)")
+
+        self.assertFalse(
+            any(link.kind == "section" and link.line == 1 for link in page.links)
+        )
+
 
 if __name__ == "__main__":
     unittest.main()

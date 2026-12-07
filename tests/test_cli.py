@@ -121,6 +121,28 @@ class FindPageTests(unittest.TestCase):
                 env=os.environ,
             )
 
+    def test_ignores_unrelated_page_path_returned_by_man(self):
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            unrelated_page = Path(temporary_directory) / "bpxa5mst.stfpt"
+            unrelated_page.touch()
+            result = subprocess.CompletedProcess(
+                ["/usr/bin/man", "-w", "ls"],
+                0,
+                stdout=f"{unrelated_page}\n",
+                stderr="",
+            )
+            stderr = io.StringIO()
+            with patch("zman.zmanp._man_directories", return_value=[]):
+                with patch("zman.zmanp._find_external_man", return_value="/usr/bin/man"):
+                    with patch("zman.zmanp.subprocess.run", return_value=result):
+                        with contextlib.redirect_stderr(stderr):
+                            self.assertIsNone(find_page("ls", None, {}))
+
+        self.assertIn(
+            "man -w returned a path that does not match 'ls'",
+            stderr.getvalue(),
+        )
+
 
 class CliTests(unittest.TestCase):
     def test_version_matches_project_metadata_and_manpage(self):

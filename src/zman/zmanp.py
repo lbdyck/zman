@@ -100,15 +100,10 @@ def _local_apropos_pages(keyword: str) -> list[ManPage]:
         for entry in entries:
             if not entry.is_file():
                 continue
-            filename = entry.name
-            for compression in _COMPRESSION_SUFFIXES:
-                if filename.endswith(compression):
-                    filename = filename[: -len(compression)]
-                    break
-            match = re.fullmatch(r"(.+)\.([0-9][A-Za-z0-9]*)", filename)
-            if match is None:
+            identity = _manpage_identity(entry)
+            if identity is None:
                 continue
-            name, section = match.groups()
+            name, section = identity
             key = (name, section)
             if key in seen:
                 continue
@@ -129,6 +124,16 @@ def _local_apropos_pages(keyword: str) -> list[ManPage]:
     if keyword == ".":
         return pages
     return filter_pages(pages, keyword)
+
+
+def _manpage_identity(path: Path) -> Optional[tuple[str, str]]:
+    filename = path.name
+    for compression in _COMPRESSION_SUFFIXES:
+        if filename.endswith(compression):
+            filename = filename[: -len(compression)]
+            break
+    match = re.fullmatch(r"(.+)\.([0-9][A-Za-z0-9]*)", filename)
+    return match.groups() if match else None
 
 
 def find_page(name: str, section: Optional[str], env: Mapping[str, str]) -> Optional[Path]:
@@ -155,16 +160,12 @@ def find_page(name: str, section: Optional[str], env: Mapping[str, str]) -> Opti
             for entry in directory.iterdir():
                 if not entry.is_file():
                     continue
-                filename = entry.name
-                for compression in ("", *_COMPRESSION_SUFFIXES):
-                    suffix = filename.removesuffix(compression) if compression else filename
-                    match = re.fullmatch(r"(.+)\.([0-9][A-Za-z0-9]*)", suffix)
-                    if not match:
-                        continue
-                    page_name, page_section = match.groups()
-                    if page_name == name and (section is None or section == page_section):
-                        candidates.append(entry)
-                        break
+                identity = _manpage_identity(entry)
+                if identity is None:
+                    continue
+                page_name, page_section = identity
+                if page_name == name and (section is None or section == page_section):
+                    candidates.append(entry)
         except OSError:
             continue
     if candidates:
@@ -278,8 +279,19 @@ def _find_page_with_man(
         return None
     for location in result.stdout.splitlines():
         path = Path(location.strip())
-        if path.is_file():
-            return path
+        if not path.is_file():
+            continue
+        identity = _manpage_identity(path)
+        if identity is None or identity[0] != name or (
+            section is not None and identity[1] != section
+        ):
+            print(
+                f"zman: man -w returned a path that does not match "
+                f"{name!r}: {path}",
+                file=sys.stderr,
+            )
+            continue
+        return path
     return None
 
 

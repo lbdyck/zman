@@ -63,6 +63,7 @@ def _page_document(text: str, title: str) -> _Page:
         and line.strip() == line.strip().upper()
         and not line.strip().startswith(("HTTP", "HTTPS"))
     ]
+    section_line_numbers = {line_number for _heading, line_number in sections}
     section_patterns = [
         (
             heading,
@@ -146,8 +147,8 @@ def _page_document(text: str, title: str) -> _Page:
             occupied.append((link.start, link.end))
             links.append(link)
 
-        for heading, heading_line, pattern in section_patterns:
-            if heading_line == line_number:
+        for heading, _heading_line, pattern in section_patterns:
+            if line_number in section_line_numbers:
                 continue
             for match in pattern.finditer(line):
                 if any(
