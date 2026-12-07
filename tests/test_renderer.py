@@ -1,7 +1,9 @@
 import gzip
+import os
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 from zman.renderer import UnsupportedPage, _inline, read_page, render_page
 
@@ -43,7 +45,34 @@ show this help
         self.assertIn("NAME", rendered)
         self.assertIn("sample - do a useful thing", rendered)
         self.assertIn("prints hello.", rendered)
-        self.assertIn("--help\nshow this help", rendered)
+        self.assertIn("--help\n    show this help", rendered)
+
+    def test_flows_inline_macro_text_and_wraps_to_terminal_width(self):
+        page = """.TH SAMPLE 1
+.SH NAME
+.B zeza
+is a feature-rich Python
+implementation inspired by the listing utility.
+.TP
+.B --help
+Show this help message.
+"""
+        with patch(
+            "zman.renderer.shutil.get_terminal_size",
+            return_value=os.terminal_size((32, 24)),
+        ):
+            rendered = render_page(page)
+
+        self.assertIn("zeza is a feature-rich Python", rendered)
+        self.assertIn("implementation inspired by the", rendered)
+        self.assertIn("--help\n    Show this help message.", rendered)
+        self.assertTrue(all(len(line) <= 31 for line in rendered.splitlines()))
+
+    def test_joins_quoted_font_macro_arguments_without_extra_spaces(self):
+        rendered = render_page('.TH SAMPLE 1\n.BR -h ", " --help\n')
+
+        self.assertIn("-h, --help", rendered)
+        self.assertNotIn('", "', rendered)
 
     def test_strips_roff_foreground_and_background_color_escapes(self):
         page = r""".TH SAMPLE 1

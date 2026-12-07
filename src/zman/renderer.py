@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import gzip
 import re
+import shutil
+import textwrap
 from pathlib import Path
 from typing import Optional
 
@@ -290,6 +292,33 @@ def _arguments(text: str) -> str:
     return text.strip().strip('"')
 
 
+def _font_arguments(text: str) -> list[str]:
+    arguments: list[str] = []
+    current: list[str] = []
+    quoted = False
+    index = 0
+    while index < len(text):
+        character = text[index]
+        if character == "\\" and index + 1 < len(text):
+            current.extend(text[index : index + 2])
+            index += 2
+            continue
+        if character == '"':
+            quoted = not quoted
+        elif character.isspace() and not quoted:
+            if current:
+                arguments.append("".join(current))
+                current = []
+        else:
+            current.append(character)
+        index += 1
+    if quoted:
+        raise UnsupportedPage("unterminated quoted roff macro argument")
+    if current:
+        arguments.append("".join(current))
+    return arguments
+
+
 def _continued_line_start(line: str) -> Optional[int]:
     line = line.rstrip()
     if not line.endswith(r"\c"):
@@ -422,6 +451,68 @@ def render_page(text: str) -> str:
     output: list[str] = []
     indent = 0
     pending_tag = False
+    tag_indent: Optional[int] = None
+    paragraph = ""
+    paragraph_indent = 0
+    width = max(20, shutil.get_terminal_size((80, 24)).columns - 1)
+
+    def flush_paragraph() -> None:
+        nonlocal paragraph
+        if not paragraph:
+            return
+        available_width = max(1, width - paragraph_indent)
+        wrapped = textwrap.wrap(
+            paragraph,
+            width=available_width,
+            initial_indent=" " * paragraph_indent,
+            subsequent_indent=" " * paragraph_indent,
+            break_long_words=False,
+            break_on_hyphens=False,
+        )
+        output.extend(wrapped or [""])
+        paragraph = ""
+
+    def add_text(value: str) -> None:
+        nonlocal paragraph, paragraph_indent, pending_tag, tag_indent
+        pieces = value.split("\n")
+        for index, piece in enumerate(pieces):
+            if index:
+                flush_paragraph()
+                if piece:
+                    output.append(piece)
+                continue
+            normalized = piece.strip()
+            if normalized:
+                if pending_tag:
+                    flush_paragraph()
+                    tag_indent = indent * 4
+                    available_width = max(1, width - tag_indent)
+                    output.extend(
+                        textwrap.wrap(
+                            normalized,
+                            width=available_width,
+                            initial_indent=" " * tag_indent,
+                            subsequent_indent=" " * tag_indent,
+                            break_long_words=False,
+                            break_on_hyphens=False,
+                        )
+                    )
+                    tag_indent += 4
+                    pending_tag = False
+                else:
+                    next_indent = tag_indent if tag_indent is not None else indent * 4
+                    if paragraph and paragraph_indent != next_indent:
+                        flush_paragraph()
+                    paragraph_indent = next_indent
+                    paragraph = f"{paragraph} {normalized}".strip()
+            if index < len(pieces) - 1:
+                flush_paragraph()
+
+    def add_blank_line() -> None:
+        flush_paragraph()
+        if output and output[-1]:
+            output.append("")
+
     strings: dict[str, str] = {}
     previous_condition: Optional[bool] = None
     skipping_definition = False
@@ -507,6 +598,7 @@ def render_page(text: str) -> str:
             if macro in {"TH", "nf", "fi", "EX", "EE"}:
                 continue
             if macro == "Vb":
+                flush_paragraph()
                 in_verbatim = True
                 continue
             if macro == "Ve":
@@ -514,61 +606,87 @@ def render_page(text: str) -> str:
             if macro == "Xr":
                 reference = _arguments(argument).split()
                 if len(reference) >= 2:
-                    output.append(f"{reference[0]}({reference[1]})")
+                    add_text(f"{reference[0]}({reference[1]})")
             elif macro == "UR":
                 url = _inline(_arguments(argument))
                 if url:
-                    output.append(url)
+                    add_text(url)
             elif macro == "Lk":
                 link = _arguments(argument).split(None, 1)
                 if link:
-                    output.append(
+                    flush_paragraph()
+                    add_text(
                         f"{link[1]} ({link[0]})" if len(link) > 1 else link[0]
                     )
+                    flush_paragraph()
             elif macro in {"Mt", "Pa", "URL", "MT"}:
                 value = _inline(_arguments(argument), strings)
                 if value:
-                    output.append(value)
+                    add_text(value)
             elif macro == "UE":
                 continue
             if macro in {"SH", "SS"}:
+                flush_paragraph()
                 heading = _inline(_arguments(argument), strings)
                 if output and output[-1]:
                     output.append("")
                 output.extend((heading.upper(), ""))
+                tag_indent = None
             elif macro in {"P", "PP", "LP", "sp", "br", "HP"}:
-                if output and output[-1]:
-                    output.append("")
+                add_blank_line()
             elif macro == "TP":
+                flush_paragraph()
                 pending_tag = True
             elif macro == "IP":
+                flush_paragraph()
                 label = _inline(_arguments(argument), strings)
                 if label:
-                    output.append(f"{' ' * (indent * 4)}{label}")
-                pending_tag = True
+                    tag_indent = indent * 4
+                    output.extend(
+                        textwrap.wrap(
+                            label,
+                            width=max(1, width - tag_indent),
+                            initial_indent=" " * tag_indent,
+                            subsequent_indent=" " * tag_indent,
+                            break_long_words=False,
+                            break_on_hyphens=False,
+                        )
+                    )
+                    tag_indent += 4
             elif macro == "RS":
+                flush_paragraph()
                 indent += 1
             elif macro == "RE":
+                flush_paragraph()
                 indent = max(0, indent - 1)
+                tag_indent = None
             elif macro in _MACROS_WITH_TEXT:
-                value = _inline(_arguments(argument), strings)
+                if macro in {"BR", "BI", "IR", "RB", "RI"}:
+                    value = "".join(
+                        _inline(part, strings) for part in _font_arguments(argument)
+                    )
+                else:
+                    value = _inline(_arguments(argument), strings)
                 if value:
-                    output.append(f"{' ' * (indent * 4)}{value}")
+                    add_text(value)
             continue
 
         if not all(conditional_blocks):
             continue
         value = _inline(line, strings)
-        if pending_tag:
-            output.append(f"{' ' * (indent * 4)}{value}")
-            pending_tag = False
-        elif value:
-            output.append(f"{' ' * (indent * 4)}{value}")
-        elif output and output[-1]:
-            output.append("")
+        if value:
+            if re.search(r"\s{2,}", value):
+                flush_paragraph()
+                add_text(value)
+                flush_paragraph()
+            else:
+                add_text(value)
+        else:
+            add_blank_line()
 
     if conditional_blocks and not all(conditional_blocks):
         raise UnsupportedPage("unterminated roff conditional block")
+    flush_paragraph()
     rendered = "\n".join(output).rstrip()
     if not rendered:
         raise UnsupportedPage("the manual page contains no printable text")

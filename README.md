@@ -7,6 +7,10 @@ not a port of its C source or its interactive terminal UI.
 The `zman` and `man` commands render plain-text pages and a useful subset of
 roff man-page macros. Page requests use zman's local interactive viewer by
 default. Use `--zotman` to explicitly delegate a request to z/OS Open Tools.
+The local renderer joins wrapped source lines into paragraphs, keeps inline
+formatting macros in the same paragraph, and wraps text to the terminal width.
+It presents text without bold or italic styling; use `--zotman` for the
+system's full man-page formatting.
 
 ## Install without pip
 
