@@ -30,6 +30,9 @@ installed directories and the standard system directories listed below.
 
 The `man` launcher may replace the usual `man` command when first on `PATH`;
 it uses zman's local viewer by default.
+If `man` still resolves to another command, put the install prefix's `bin`
+directory first on `PATH` and clear the shell's command hash (for example,
+with `hash -r`).
 
 ## z/OS UNIX
 
