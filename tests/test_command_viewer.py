@@ -1,11 +1,14 @@
 import unittest
 from types import SimpleNamespace
+from unittest.mock import patch
 
 from zman.command_viewer import (
     CommandViewerError,
     _next_match,
+    _open_link,
     _page_document,
     _page_screen,
+    _PageLink,
     _search_matches,
     parse_command,
 )
@@ -876,7 +879,7 @@ class PageNavigationTests(unittest.TestCase):
                     ]
                 )
 
-                def load_page(name, section):
+                def load_page(name, section, requested=requested):
                     requested.append((name, section))
                     return "git-add(1)", "Opened Git add manual"
 
@@ -981,6 +984,44 @@ class PageNavigationTests(unittest.TestCase):
         self.assertIn("MQTT", headings)
         self.assertNotIn("HTTPS://EXAMPLE.INVALID", headings)
 
+
+class OpenLinkTests(unittest.TestCase):
+    def test_http_and_mailto_links_are_opened(self):
+        for kind, target in (
+            ("url", "https://example.invalid/page"),
+            ("email", "someone@example.invalid"),
+        ):
+            with self.subTest(kind=kind):
+                link = _PageLink(0, 0, len(target), kind, target)
+                with patch(
+                    "zman.command_viewer.webbrowser.open", return_value=True
+                ) as opener:
+                    page, status = _open_link(link, None)
+
+                self.assertIsNone(page)
+                self.assertEqual(status, f"Opened {target}")
+                opener.assert_called_once()
+
+    def test_unsupported_url_schemes_are_refused(self):
+        for target in ("file:///etc/passwd", "javascript:alert(1)", "ftp://host/x"):
+            with self.subTest(target=target):
+                link = _PageLink(0, 0, len(target), "url", target)
+                with patch("zman.command_viewer.webbrowser.open") as opener:
+                    page, status = _open_link(link, None)
+
+                self.assertIsNone(page)
+                self.assertIn("Refusing", status)
+                opener.assert_not_called()
+
+    def test_local_path_links_are_reported_but_not_opened(self):
+        link = _PageLink(0, 0, 8, "file", "/tmp/foo")
+        with patch("zman.command_viewer.webbrowser.open") as opener:
+            page, status = _open_link(link, None)
+
+        self.assertIsNone(page)
+        self.assertIn("/tmp/foo", status)
+        self.assertIn("not opened", status)
+        opener.assert_not_called()
 
 if __name__ == "__main__":
     unittest.main()
