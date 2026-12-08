@@ -206,6 +206,11 @@ def _page_document(
                     command_spans.add(
                         (index, match.start("command"), match.end("command"))
                     )
+    option_lines.update(
+        index
+        for index in term_lines
+        if re.match(r"^-{1,2}[A-Za-z0-9]", source_lines[index].strip())
+    )
     command_markers = [
         index
         for index, line in enumerate(source_lines)
@@ -233,6 +238,16 @@ def _page_document(
                 command_spans.add(
                     (index, match.start("command"), match.end("command"))
                 )
+    man_reference_lines = re.compile(
+        r"^(?P<indent>\s*)(?P<command>[A-Za-z0-9][A-Za-z0-9_.+-]*"
+        r"\([0-9][A-Za-z0-9]*\))\s*$"
+    )
+    for index, line in enumerate(source_lines):
+        match = man_reference_lines.match(line)
+        if match:
+            command_spans.add(
+                (index, match.start("command"), match.end("command"))
+            )
     if sections and not notoc:
         assert toc_line is not None
         links.append(

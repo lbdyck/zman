@@ -203,6 +203,62 @@ class CommandScreenTests(unittest.TestCase):
         self.assertEqual(attributes[(10, 4)], (8 * 16) | curses.A_BOLD)
         self.assertIn((9, 4, 7), page.command_spans)
 
+    def test_git_index_command_references_are_colorized_in_catalog_sections(self):
+        page = _page_document(
+            "SYNCING REPOSITORIES\n"
+            "git-daemon(1)\n"
+            "    A really simple server for Git repositories.\n"
+            "git-fetch-pack(1)\n"
+            "    Receive missing objects from another repository.\n"
+            "\n"
+            "GUIDES\n"
+            "giteveryday(7)\n"
+            "    A useful guide.\n"
+            "\n"
+            "FILE FORMATS, PROTOCOLS AND OTHER DEVELOPER INTERFACES\n"
+            "gitformat-bundle(5)\n"
+            "    The bundle file format.\n",
+            "git",
+        )
+
+        spans = {
+            (line_number, start, end)
+            for line_number, start, end in page.command_spans
+        }
+        for reference in (
+            "git-daemon(1)",
+            "git-fetch-pack(1)",
+            "giteveryday(7)",
+            "gitformat-bundle(5)",
+        ):
+            line_number = page.lines.index(reference)
+            self.assertIn(
+                (line_number, 0, len(reference)),
+                spans,
+            )
+
+    def test_ls_options_outside_options_section_are_option_labels(self):
+        page = _page_document(
+            "DESCRIPTION\n"
+            "-a, --all\n"
+            "    do not ignore entries starting with .\n"
+            "-A, --almost-all\n"
+            "    do not list . and ..\n"
+            "--author\n"
+            "    with -l, print the author of each file\n"
+            "-b, --escape\n"
+            "    print C-style escapes\n",
+            "ls",
+        )
+
+        for option_line in (
+            "-a, --all",
+            "-A, --almost-all",
+            "--author",
+            "-b, --escape",
+        ):
+            self.assertIn(page.lines.index(option_line), page.option_lines)
+
     def test_git_and_python_command_line_options_are_option_labels(self):
         page = _page_document(
             "OPTIONS\n"
