@@ -218,6 +218,7 @@ A required external command was unavailable.
 Command entry builds arguments rather than invoking a shell. Arguments are
 split with Python shlex parsing, preserving quoted argument groups. Shell
 expansion, operators, pipes, redirection, and environment expansion are not
-performed. Only the Execute option runs the command.
+performed. Only the Execute option runs the command. zman then exits with the
+command's exit status so that its output stays visible.
 .SH LICENSE
 Distributed under the MIT License.

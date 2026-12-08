@@ -518,8 +518,11 @@ def _select_from_index(
             return 1
         if selected is None:
             return 0
-        result = _open_page([selected.section, selected.name], notoc=notoc)
-        if result != 0:
+        result, command_ran = _view_page(
+            [selected.section, selected.name], notoc=notoc
+        )
+        # Exit after a command so its output stays visible on the terminal.
+        if result != 0 or command_ran:
             return result
 
 
@@ -568,10 +571,23 @@ def _open_page(
     plain: bool = False,
     notoc: bool = False,
 ) -> int:
+    return _view_page(arguments, plain=plain, notoc=notoc)[0]
+
+
+def _view_page(
+    arguments: list[str],
+    plain: bool = False,
+    notoc: bool = False,
+) -> tuple[int, bool]:
+    """Show a page and return ``(exit_status, command_ran)``.
+
+    ``command_ran`` is True when the user chose Execute in the viewer's command
+    builder and the command was run.
+    """
     request = _requested_page(arguments)
     if request is None:
         print("zman: request is not supported by the local viewer", file=sys.stderr)
-        return 2
+        return 2, False
 
     page_name, section = request
     try:
@@ -581,26 +597,26 @@ def _open_page(
                 f"zman: manual page not found locally or through zotman: {page_name}",
                 file=sys.stderr,
             )
-            return 1
+            return 1, False
     except (OSError, UnsupportedPage) as exc:
         page_path = find_page(page_name, section, os.environ)
         source = str(page_path) if page_path is not None else f"zotman output for {page_name}"
         print(f"zman: cannot process {source}: {exc}", file=sys.stderr)
-        return 1
+        return 1, False
 
     if plain or _is_line_mode_terminal():
         sys.stdout.write(rendered)
-        return 0
+        return 0, False
 
     try:
         title = f"{page_name}({section})" if section else page_name
         command = view_page(rendered, title, _load_linked_page, notoc=notoc)
     except CommandViewerError as exc:
         print(f"zman: {exc}", file=sys.stderr)
-        return 1
+        return 1, False
     if command is not None:
-        return execute_command(command)
-    return 0
+        return execute_command(command), True
+    return 0, False
 
 
 def _extract_flags(arguments: list[str]) -> tuple[bool, bool, list[str]]:

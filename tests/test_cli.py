@@ -569,12 +569,48 @@ class CliTests(unittest.TestCase):
             with patch(
                 "zman.zmanp.select_page", side_effect=[pages[0], None]
             ) as select:
-                with patch("zman.zmanp._open_page", return_value=0) as open_page:
+                with patch(
+                    "zman.zmanp._view_page", return_value=(0, False)
+                ) as view_page:
                     result = main(["-k", "print"])
 
         self.assertEqual(result, 0)
         self.assertEqual(select.call_count, 2)
-        open_page.assert_called_once_with(["1", "printf"], notoc=False)
+        view_page.assert_called_once_with(["1", "printf"], notoc=False)
+
+    def test_exits_after_command_run_from_page_list_so_output_stays_visible(self):
+        pages = [ManPage("printf", "1", "format and print data")]
+        for status in (0, 7):
+            with self.subTest(status=status):
+                with patch("zman.zmanp._load_apropos_pages", return_value=pages):
+                    with patch(
+                        "zman.zmanp.select_page", return_value=pages[0]
+                    ) as select:
+                        with patch(
+                            "zman.zmanp._view_page", return_value=(status, True)
+                        ):
+                            result = main(["-k", "print"])
+
+                self.assertEqual(result, status)
+                select.assert_called_once()
+
+    def test_no_arguments_page_list_exits_after_command_run(self):
+        pages = [ManPage("printf", "1", "format and print data")]
+        with patch("zman.zmanp._load_apropos_pages", return_value=pages):
+            with patch("zman.zmanp.select_page", return_value=pages[0]) as select:
+                with patch("zman.zmanp.view_page", return_value=["echo", "hi"]):
+                    with patch(
+                        "zman.zmanp._load_and_render_page",
+                        return_value=("NAME\n\nprintf - x\n", "printf"),
+                    ):
+                        with patch(
+                            "zman.zmanp.execute_command", return_value=0
+                        ) as execute:
+                            result = main([])
+
+        self.assertEqual(result, 0)
+        select.assert_called_once()
+        execute.assert_called_once_with(["echo", "hi"])
 
     def test_keyword_word_option_filters_whole_words(self):
         pages = [

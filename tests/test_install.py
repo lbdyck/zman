@@ -77,6 +77,50 @@ class InstallTests(unittest.TestCase):
             self.assertFalse((prefix / "lib" / "zman").exists())
             self.assertFalse((prefix / "share" / "man" / "man1" / "zman.1").exists())
 
+    def test_install_reports_what_it_does(self):
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            prefix = Path(temporary_directory) / "prefix"
+            first = run_installer("--prefix", str(prefix))
+            second = run_installer("--prefix", str(prefix))
+
+        self.assertEqual(first.returncode, 0, first.stderr)
+        self.assertIn(f"created directory {prefix / 'bin'}", first.stdout)
+        self.assertIn(f"installed {prefix / 'bin' / 'zman'}", first.stdout)
+        self.assertIn(f"installed {prefix / 'bin' / 'man'}", first.stdout)
+        self.assertIn(str(Path("zman") / "zmanp.py"), first.stdout)
+        self.assertIn("1 manual page", first.stdout)
+        self.assertIn(f"Installed zman and man under {prefix}", first.stdout)
+        self.assertIn("mandb", first.stdout)
+        # A second run replaces files rather than creating them.
+        self.assertEqual(second.returncode, 0, second.stderr)
+        self.assertIn(f"updated {prefix / 'bin' / 'zman'}", second.stdout)
+        self.assertNotIn("created directory", second.stdout)
+
+    def test_install_reports_removed_stale_module(self):
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            prefix = Path(temporary_directory) / "prefix"
+            self.assertEqual(run_installer("--prefix", str(prefix)).returncode, 0)
+            stale = prefix / "lib" / "zman" / "zman" / "qmanp.py"
+            stale.write_text("# old\n")
+
+            result = run_installer("--prefix", str(prefix))
+
+        self.assertIn(f"removed stale module {stale}", result.stdout)
+
+    def test_uninstall_reports_removed_and_missing_items(self):
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            prefix = Path(temporary_directory) / "prefix"
+            self.assertEqual(run_installer("--prefix", str(prefix)).returncode, 0)
+            removed = run_installer("--prefix", str(prefix), "--uninstall")
+            again = run_installer("--prefix", str(prefix), "--uninstall")
+
+        self.assertIn(f"removed {prefix / 'bin' / 'zman'}", removed.stdout)
+        self.assertIn(f"removed directory {prefix / 'lib' / 'zman'}", removed.stdout)
+        self.assertIn("4 item(s) removed", removed.stdout)
+        self.assertEqual(again.returncode, 0, again.stderr)
+        self.assertIn(f"not found {prefix / 'bin' / 'zman'}", again.stdout)
+        self.assertIn("0 item(s) removed", again.stdout)
+
     def test_relative_prefix_is_rejected(self):
         result = run_installer("--prefix", "relative/prefix")
 

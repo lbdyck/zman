@@ -28,9 +28,10 @@ python3 install.py
 The default prefix is `/usr/local`. To install to a user-writable prefix, run
 `python3 install.py --prefix "$HOME/.local"` or set `PREFIX`. The installer
 copies the Python modules (removing modules left by an earlier release),
-creates executable `zman` and `man` launchers, and installs `zman.1`. If
-`chtag` is available, it tags installed files as ISO8859-1; a tagging failure
-is reported as a warning. Use `--destdir DIR` (or `DESTDIR`) to stage the
+creates executable `zman` and `man` launchers, and installs `zman.1`. It
+reports each step as it goes. If `chtag` is available, it tags installed files
+as ISO8859-1; a tagging failure is reported as a warning. Use `--destdir DIR`
+(or `DESTDIR`) to stage the
 installation under another root, and `--uninstall` to remove an installation.
 Ensure the prefix's `bin` directory is on `PATH` and `zotman` is on
 `PATH` for explicit delegation and keyword indexing. zman automatically
@@ -190,7 +191,8 @@ automatic line-mode fallback do not require curses.
 The command entry area is an argument builder, not a shell. Commands are split
 with Python `shlex`, so quoted argument groups are preserved. Shell expansion,
 operators, pipes, redirection, and environment expansion are not performed.
-Only the command selected as Execute is run.
+Only the command selected as Execute is run. zman then exits, with the command's
+status, so the command's output stays visible.
 
 Page text is treated as untrusted. The viewer opens only manual-page, `http`,
 `https`, and `mailto` links; a local-path link is shown in the status line but

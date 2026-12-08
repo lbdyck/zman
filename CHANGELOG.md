@@ -16,6 +16,9 @@
 - The version is single-sourced from `zman.__version__`.
 
 ### Added
+- The installer reports each step: directories created, files installed or
+  updated (with mode), stale files removed, tagging results, and next steps.
+  `--uninstall` lists what was removed or not found.
 - Automatic plain output when standard input or output is not a terminal, so
   `man page | less` and scripts no longer start curses.
 - `MANWIDTH` support for the rendered page width.
@@ -26,6 +29,9 @@
 - Project URLs, classifiers, and keywords in `pyproject.toml`.
 
 ### Fixed
+- Running a command from the viewer's command builder now ends zman, even when
+  the page was opened from the `-k` or no-argument page list, so the command's
+  output stays visible instead of being cleared when the list reappears.
 - Helper commands (`man -w`, `man -k`, `zotman`) now time out after 60 seconds
   and decode output with replacement, so a hung or mis-encoded helper cannot
   freeze zman or raise `UnicodeDecodeError`.

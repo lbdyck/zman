@@ -17,11 +17,31 @@ def _staged(prefix: Path, destdir: Path | None) -> Path:
     return destdir / prefix.relative_to(prefix.anchor)
 
 
-def _tag(paths: list[Path]) -> None:
+def _make_directory(path: Path) -> None:
+    if path.is_dir():
+        return
+    path.mkdir(parents=True, exist_ok=True)
+    print(f"  created directory {path}")
+
+
+def _copy(source: Path, destination: Path, mode: int) -> str:
+    """Copy ``source`` to ``destination`` and report whether it was new or replaced."""
+    existed = destination.exists()
+    shutil.copyfile(source, destination)
+    destination.chmod(mode)
+    action = "updated" if existed else "installed"
+    print(f"  {action} {destination} (mode {mode:04o})")
+    return action
+
+
+def _tag(paths: list[Path]) -> int:
+    """Tag ``paths`` as ISO8859-1 with ``chtag``; return the number tagged."""
     chtag = shutil.which("chtag")
     if chtag is None:
         print("warning: chtag not found; installed files were not tagged", file=sys.stderr)
-        return
+        return 0
+    print(f"Tagging {len(paths)} file(s) as ISO8859-1 with {chtag}")
+    tagged = 0
     for path in paths:
         result = subprocess.run(
             [chtag, "-tc", "ISO8859-1", str(path)],
@@ -32,6 +52,10 @@ def _tag(paths: list[Path]) -> None:
         if result.returncode != 0:
             detail = result.stderr.strip() or f"exit status {result.returncode}"
             print(f"warning: unable to tag {path}: {detail}", file=sys.stderr)
+        else:
+            tagged += 1
+            print(f"  tagged {path}")
+    return tagged
 
 
 def install(prefix: Path, destdir: Path | None = None) -> None:
@@ -43,38 +67,58 @@ def install(prefix: Path, destdir: Path | None = None) -> None:
     bin_dir = root / "bin"
     package_dir = root / "lib" / "zman" / "zman"
     man_dir = root / "share" / "man" / "man1"
-    bin_dir.mkdir(parents=True, exist_ok=True)
-    package_dir.mkdir(parents=True, exist_ok=True)
-    man_dir.mkdir(parents=True, exist_ok=True)
+
+    print(f"Installing zman from {source}")
+    print(f"Prefix: {prefix}")
+    if destdir is not None:
+        print(f"Staging under: {destdir}")
+
+    print("Creating directories")
+    for directory in (bin_dir, package_dir, man_dir):
+        _make_directory(directory)
 
     modules = sorted((source / "src" / "zman").glob("*.py"))
     current = {module.name for module in modules}
-    # Remove modules left behind by an earlier release (for example, renamed files).
-    for stale in package_dir.glob("*.py"):
-        if stale.name not in current:
-            stale.unlink()
-            print(f"Removed stale module {stale.name}")
-    for cache in package_dir.glob("__pycache__"):
-        shutil.rmtree(cache, ignore_errors=True)
 
+    # Remove modules left behind by an earlier release (for example, renamed files).
+    stale_modules = sorted(
+        path for path in package_dir.glob("*.py") if path.name not in current
+    )
+    caches = sorted(package_dir.glob("__pycache__"))
+    if stale_modules or caches:
+        print("Cleaning previous installation")
+    for stale in stale_modules:
+        stale.unlink()
+        print(f"  removed stale module {stale}")
+    for cache in caches:
+        shutil.rmtree(cache, ignore_errors=True)
+        print(f"  removed bytecode cache {cache}")
+
+    print(f"Copying {len(modules)} Python module(s) to {package_dir}")
     for module in modules:
-        destination = package_dir / module.name
-        shutil.copyfile(module, destination)
-        destination.chmod(0o755 if module.name == "zmanp.py" else 0o644)
+        _copy(module, package_dir / module.name, 0o755 if module.name == "zmanp.py" else 0o644)
 
     launcher_source = source / "zman-launcher.sh"
     launchers = (bin_dir / "zman", bin_dir / "man")
+    print(f"Installing launchers in {bin_dir}")
     for launcher in launchers:
-        shutil.copyfile(launcher_source, launcher)
-        launcher.chmod(0o755)
+        _copy(launcher_source, launcher, 0o755)
 
+    print(f"Installing manual page in {man_dir}")
     manpage = man_dir / "zman.1"
-    shutil.copyfile(source / "man" / "zman.1", manpage)
-    manpage.chmod(0o644)
+    _copy(source / "man" / "zman.1", manpage, 0o644)
 
-    _tag([*launchers, *package_dir.glob("*.py"), manpage])
+    installed = [*launchers, *sorted(package_dir.glob("*.py")), manpage]
+    tagged = _tag(installed)
 
+    print()
     print(f"Installed zman and man under {root}")
+    print(
+        f"  {len(modules)} module(s), {len(launchers)} launcher(s), 1 manual page"
+        + (f", {tagged} file(s) tagged" if tagged else "")
+    )
+    print(f"Make sure {prefix / 'bin'} is first on PATH, then run: hash -r")
+    print("To index the manual page, run: mandb")
 
 
 def uninstall(prefix: Path, destdir: Path | None = None) -> None:
@@ -82,14 +126,30 @@ def uninstall(prefix: Path, destdir: Path | None = None) -> None:
         raise SystemExit("installation prefix must be an absolute path")
 
     root = _staged(prefix, destdir)
-    for launcher in (root / "bin" / "zman", root / "bin" / "man"):
-        if launcher.is_file():
-            launcher.unlink()
-    manpage = root / "share" / "man" / "man1" / "zman.1"
-    if manpage.is_file():
-        manpage.unlink()
-    shutil.rmtree(root / "lib" / "zman", ignore_errors=True)
-    print(f"Removed zman and man from {root}")
+    print(f"Uninstalling zman from {root}")
+    removed = 0
+    targets = (
+        root / "bin" / "zman",
+        root / "bin" / "man",
+        root / "share" / "man" / "man1" / "zman.1",
+    )
+    for target in targets:
+        if target.is_file():
+            target.unlink()
+            removed += 1
+            print(f"  removed {target}")
+        else:
+            print(f"  not found {target}")
+    library = root / "lib" / "zman"
+    if library.is_dir():
+        shutil.rmtree(library, ignore_errors=True)
+        removed += 1
+        print(f"  removed directory {library}")
+    else:
+        print(f"  not found {library}")
+
+    print()
+    print(f"Removed zman and man from {root} ({removed} item(s) removed)")
 
 
 def main() -> int:
