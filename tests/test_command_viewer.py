@@ -74,10 +74,10 @@ class CommandScreenTests(unittest.TestCase):
         _page_screen(screen, page, None, curses)
 
         attributes = screen.attribute_frames[0]
-        self.assertEqual(screen.frames[0][(0, 0)], "TABLE OF CONTENTS")
+        self.assertEqual(screen.frames[0][(0, 0)], "TABLE OF CONTENTS [+]")
         self.assertEqual(attributes[(0, 0)], curses.A_BOLD | curses.A_UNDERLINE)
-        self.assertEqual(attributes[(3, 0)], curses.A_BOLD | curses.A_UNDERLINE)
-        self.assertEqual(attributes[(5, 0)], curses.A_BOLD)
+        self.assertEqual(attributes[(2, 0)], curses.A_BOLD | curses.A_UNDERLINE)
+        self.assertEqual(attributes[(4, 0)], curses.A_BOLD)
 
     def test_footer_uses_colors_when_terminal_supports_them(self):
         screen = FakeScreen(["q"])
@@ -133,6 +133,7 @@ class CommandScreenTests(unittest.TestCase):
             "NAME\nsample - a useful command\n\n"
             "ALL OPTIONS\n\n--help\n    Show help.\n",
             "sample",
+            toc_expanded=True,
         )
 
         _page_screen(screen, page, None, curses)
@@ -187,6 +188,7 @@ class CommandScreenTests(unittest.TestCase):
             "    alt  manage alternate versions\n"
             "    audit  (beta) report known issues\n",
             "zopen",
+            toc_expanded=True,
         )
 
         _page_screen(screen, page, None, curses)
@@ -319,7 +321,7 @@ class CommandScreenTests(unittest.TestCase):
         )
 
     def test_f1_opens_two_step_viewer_and_command_tutorial(self):
-        screen = FakeScreen([265, 103, 103, 103, 103, "\n", 265, "q"])
+        screen = FakeScreen([265, 103, 103, 103, 103, 103, "\n", 265, "q"])
         curses = SimpleNamespace(
             A_BOLD=1,
             A_REVERSE=2,
@@ -343,7 +345,7 @@ class CommandScreenTests(unittest.TestCase):
         )
         self.assertTrue(
             any(
-                "section headings return to contents" in line
+                "Section headings return to contents" in line
                 for frame in screen.frames
                 for (_row, _column), line in frame.items()
             )
@@ -439,9 +441,13 @@ class PageNavigationTests(unittest.TestCase):
         self.assertEqual(_next_match(matches, (0, 6), -1), (1, 7))
 
     def test_table_of_contents_headings_are_in_page_links(self):
-        page = _page_document("NAME\nSee the DESCRIPTION.\nDESCRIPTION\n", "sample")
+        page = _page_document(
+            "NAME\nSee the DESCRIPTION.\nDESCRIPTION\n",
+            "sample",
+            toc_expanded=True,
+        )
         self.assertEqual(page.lines[0], "NAME")
-        self.assertEqual(page.lines[page.toc_line], "TABLE OF CONTENTS")
+        self.assertEqual(page.lines[page.toc_line], "TABLE OF CONTENTS [-]")
         self.assertIn(
             ("section", "DESCRIPTION"),
             [(link.kind, link.target) for link in page.links],
@@ -452,7 +458,7 @@ class PageNavigationTests(unittest.TestCase):
         )
 
     def test_section_heading_link_returns_to_table_of_contents(self):
-        screen = FakeScreen(["\t", "\n", "\t", "\t", "\t", "\t", "\t", "\n", "q"])
+        screen = FakeScreen(["\t", "\n", "\t", "\t", "\t", "\n", "q"])
         curses = SimpleNamespace(
             A_BOLD=1,
             A_REVERSE=2,
@@ -472,7 +478,7 @@ class PageNavigationTests(unittest.TestCase):
         )
 
     def test_table_of_contents_title_is_reachable_with_tab(self):
-        screen = FakeScreen(["\t", "\t", "q"])
+        screen = FakeScreen(["\t", "\t", "\n", "\t", "\t", "\n", "q"])
         curses = SimpleNamespace(
             A_BOLD=1,
             A_REVERSE=2,
@@ -486,10 +492,23 @@ class PageNavigationTests(unittest.TestCase):
 
         self.assertTrue(
             any(
-                frame.get((page.toc_line, 0)) == "TABLE OF CONTENTS"
-                and frame.get((6, 0), "").startswith("toc: contents")
+                frame.get((page.toc_line, 0)) == "TABLE OF CONTENTS [+]"
+                and frame.get((6, 0), "").startswith("toc-toggle: expand")
                 for frame in screen.frames
             )
+        )
+        self.assertTrue(
+            any(frame.get((page.toc_line, 0)) == "TABLE OF CONTENTS [-]" for frame in screen.frames)
+        )
+        self.assertTrue(
+            any(frame.get((page.toc_line + 2, 0)) == "  OPTIONS" for frame in screen.frames)
+        )
+        self.assertTrue(
+            sum(
+                frame.get((page.toc_line, 0)) == "TABLE OF CONTENTS [+]"
+                for frame in screen.frames
+            )
+            >= 2
         )
 
     def test_section_heading_is_not_overridden_by_overlapping_heading_link(self):

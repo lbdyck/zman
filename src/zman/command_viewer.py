@@ -38,6 +38,8 @@ class _Page:
     option_lines: frozenset[int]
     command_spans: frozenset[tuple[int, int, int]]
     toc_line: Optional[int]
+    source_text: str
+    toc_expanded: bool
 
 
 _MAN_REFERENCE = re.compile(
@@ -49,7 +51,7 @@ _LOCAL_PATH = re.compile(r"(?<!\w)(?:/|\./|\.\./|~/)[^\s,;<>]+")
 PageLoader = Callable[[str, Optional[str]], Optional[tuple[str, str]]]
 
 
-def _page_document(text: str, title: str) -> _Page:
+def _page_document(text: str, title: str, toc_expanded: bool = False) -> _Page:
     source_lines = text.splitlines()
     links: list[_PageLink] = []
     term_lines = frozenset(
@@ -85,7 +87,13 @@ def _page_document(text: str, title: str) -> _Page:
         if name_section is not None
         else 0
     )
-    toc_lines = ["TABLE OF CONTENTS", *(f"  {heading}" for heading, _ in sections), ""]
+    toc_heading = (
+        "TABLE OF CONTENTS [-]" if toc_expanded else "TABLE OF CONTENTS [+]"
+    )
+    toc_lines = [toc_heading]
+    if toc_expanded:
+        toc_lines.extend(f"  {heading}" for heading, _ in sections)
+    toc_lines.append("")
     toc_leading_blank = bool(
         sections and toc_insert_at and source_lines[toc_insert_at - 1].strip()
     )
@@ -209,21 +217,22 @@ def _page_document(text: str, title: str) -> _Page:
             _PageLink(
                 toc_line,
                 0,
-                len("TABLE OF CONTENTS"),
-                "toc",
-                "contents",
+                len(toc_heading),
+                "toc-toggle",
+                "collapse" if toc_expanded else "expand",
             )
         )
-        for index, (heading, _line) in enumerate(sections):
-            links.append(
-                _PageLink(
-                    toc_line + index + 1,
-                    2,
-                    2 + len(heading),
-                    "section",
-                    heading,
+        if toc_expanded:
+            for index, (heading, _line) in enumerate(sections):
+                links.append(
+                    _PageLink(
+                        toc_line + index + 1,
+                        2,
+                        2 + len(heading),
+                        "section",
+                        heading,
+                    )
                 )
-            )
         for heading, line_number in shifted_sections:
             line = lines[line_number]
             start = len(line) - len(line.lstrip())
@@ -325,6 +334,8 @@ def _page_document(text: str, title: str) -> _Page:
             (shift_line(line), start, end) for line, start, end in command_spans
         ),
         toc_line,
+        text,
+        toc_expanded,
     )
 
 
@@ -413,10 +424,11 @@ def _show_tutorial(screen, curses, start_page: int = 0) -> None:
             "- g / G: jump to the top / bottom",
             "- Left/Right: scroll horizontally",
             "- / or ?: search; n / N: next / previous match",
-            "- The table of contents follows the NAME section.",
-            "- Tab / Shift+Tab: focus links, including the contents title.",
-            "- Enter / o: open links; section headings return to contents.",
-            "- t: choose a section; s: history; [ / ]: page history",
+            "- The table of contents follows NAME and starts collapsed.",
+            "- Tab / Shift+Tab: focus links and the contents toggle.",
+            "- Enter / o: expand/collapse contents or open a focused link.",
+            "- Section headings return to contents; t: choose a section.",
+            "- s: history; [ / ]: page history",
             "- q / Esc: close the page",
         ],
         [
@@ -635,7 +647,7 @@ def _draw(
                     if link_index == focused_link
                     else attributes["link"]
                 )
-                if link.kind == "toc":
+                if link.kind in {"toc", "toc-toggle"}:
                     attribute |= line_attribute
                 if any(
                     start < link.end and link.start < end
@@ -986,7 +998,26 @@ def _page_screen(
                 status = f"{link.kind}: {link.target}"
         elif key in ("\n", "\r", "o") and focused_link is not None:
             link = page.links[focused_link]
-            if link.kind == "toc":
+            if link.kind == "toc-toggle":
+                expanded_page = _page_document(
+                    page.source_text,
+                    page.title,
+                    toc_expanded=not page.toc_expanded,
+                )
+                history[history_index] = expanded_page
+                scroll = expanded_page.toc_line or 0
+                horizontal_scroll = 0
+                focused_link = None
+                search_query = ""
+                search_matches = _search_matches(expanded_page.lines, last_search)
+                search_match = None
+                status = (
+                    "Table of contents expanded."
+                    if expanded_page.toc_expanded
+                    else "Table of contents collapsed."
+                )
+                linked_page = None
+            elif link.kind == "toc":
                 scroll = page.toc_line if page.toc_line is not None else 0
                 horizontal_scroll = 0
                 status = "Table of contents"
