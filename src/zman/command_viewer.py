@@ -1269,6 +1269,15 @@ def _page_screen(
                     status = str(exc)
             if link.kind != "toc-toggle":
                 focused_link = None
+            if link.kind == "section" and section is not None:
+                focused_link = next(
+                    (
+                        index
+                        for index, page_link in enumerate(page.links)
+                        if page_link.kind == "toc" and page_link.line == section
+                    ),
+                    None,
+                )
             if linked_page is not None:
                 del history[history_index + 1 :]
                 del history_return_focus[history_index + 1 :]

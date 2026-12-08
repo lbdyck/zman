@@ -830,6 +830,60 @@ class PageNavigationTests(unittest.TestCase):
             )
         )
 
+    def test_section_selection_keeps_link_navigation_in_section(self):
+        curses = SimpleNamespace(
+            A_BOLD=1,
+            A_REVERSE=2,
+            A_UNDERLINE=4,
+            KEY_BACKSPACE=100,
+            KEY_BTAB=101,
+            KEY_DC=102,
+            KEY_DOWN=103,
+            KEY_ENTER=104,
+            KEY_LEFT=108,
+            KEY_RIGHT=111,
+            KEY_UP=112,
+            error=RuntimeError,
+            curs_set=lambda _visibility: None,
+        )
+        text = (
+            "OPTIONS\n--help\n"
+            "MAIN PORCELAIN COMMANDS\n"
+            "git-add(1)\n"
+            "Add file contents to the index.\n"
+        )
+        initial_page = _page_document(text, "git")
+        expanded_page = _page_document(text, "git", toc_expanded=True)
+        command_section_index = next(
+            index
+            for index, link in enumerate(expanded_page.links)
+            if link.kind == "section" and link.target == "MAIN PORCELAIN COMMANDS"
+        )
+
+        for navigation_key in (curses.KEY_DOWN, "\t"):
+            with self.subTest(navigation_key=navigation_key):
+                requested = []
+                screen = FakeScreen(
+                    [
+                        "\t",
+                        "\n",
+                        *([curses.KEY_DOWN] * command_section_index),
+                        "\n",
+                        navigation_key,
+                        "\n",
+                        "q",
+                        "q",
+                    ]
+                )
+
+                def load_page(name, section):
+                    requested.append((name, section))
+                    return "git-add(1)", "Opened Git add manual"
+
+                _page_screen(screen, initial_page, load_page, curses)
+
+                self.assertEqual(requested, [("git-add", "1")])
+
     def test_expanded_table_of_contents_keeps_title_focused_for_arrow_navigation(self):
         screen = FakeScreen(["\t", "\t", "\n", "q"])
         curses = SimpleNamespace(
@@ -888,10 +942,20 @@ class PageNavigationTests(unittest.TestCase):
 
         _page_screen(screen, page, None, curses)
 
+        description_line = next(
+            line for heading, line in page.sections if heading == "DESCRIPTION"
+        )
+        description_link = next(
+            link
+            for link in page.links
+            if link.kind == "toc" and link.line == description_line
+        )
         self.assertTrue(
             any(
-                frame.get((6, 0), "").startswith("Section: DESCRIPTION")
-                for frame in screen.frames
+                frame.get((row, 0)) == "DESCRIPTION"
+                and attributes.get((row, description_link.start), 0) & curses.A_REVERSE
+                for row in range(screen.height)
+                for frame, attributes in zip(screen.frames, screen.attribute_frames)
             )
         )
 

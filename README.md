@@ -173,9 +173,10 @@ it and arrow keys move to neighboring links. Use `--notoc` or `-ntc` to
 suppress the linked table of contents.
 Tab and Shift+Tab focus the contents toggle; press Enter to expand or collapse
 it. Expanding the contents focuses its title, and the arrow keys move through
-entries; press Enter to open the selected section. Section headings link back
-to the contents. Press `h` in the viewer for its key reference, or `t` to
-choose a section.
+entries; press Enter to open the selected section. After jumping to a section,
+its heading is focused so arrows or Tab can move to links in that section.
+Section headings link back to the contents. Press `h` in the viewer for its key
+reference, or `t` to choose a section.
 
 The interactive page viewer, page-selection screen, and command-entry screen
 require Python with the standard-library `curses` module. `--plain` and the
