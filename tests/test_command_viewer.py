@@ -558,6 +558,44 @@ class PageNavigationTests(unittest.TestCase):
 
         self.assertEqual(requested, [("git-add", "1")])
 
+    def test_arrow_keys_can_reach_manpage_link_outside_table_of_contents(self):
+        page = _page_document(
+            "MAIN PORCELAIN COMMANDS\n"
+            "git-add(1)\n"
+            "Add file contents to the index.\n",
+            "git",
+        )
+        man_link_index = next(
+            index
+            for index, link in enumerate(page.links)
+            if link.kind == "man" and link.target == "git-add"
+        )
+        screen = FakeScreen(["\t", *([103] * man_link_index), "\n", "q"])
+        curses = SimpleNamespace(
+            A_BOLD=1,
+            A_REVERSE=2,
+            A_UNDERLINE=4,
+            KEY_BACKSPACE=100,
+            KEY_BTAB=101,
+            KEY_DC=102,
+            KEY_DOWN=103,
+            KEY_ENTER=104,
+            KEY_LEFT=108,
+            KEY_RIGHT=111,
+            KEY_UP=112,
+            error=RuntimeError,
+            curs_set=lambda _visibility: None,
+        )
+        requested = []
+
+        def load_page(name, section):
+            requested.append((name, section))
+            return "git-add(1)", "Opened Git add manual"
+
+        _page_screen(screen, page, load_page, curses)
+
+        self.assertEqual(requested, [("git-add", "1")])
+
     def test_clicking_git_command_reference_opens_its_manpage(self):
         screen = FakeScreen([300, "q"])
         curses = SimpleNamespace(

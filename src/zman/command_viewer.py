@@ -485,7 +485,7 @@ def _show_tutorial(
                 if notoc
                 else [
                     "- The table of contents follows NAME and starts collapsed.",
-                    "- Tab / Shift+Tab: focus links; arrows move among links or TOC entries.",
+                    "- Tab / Shift+Tab: focus links; arrows move to previous/next links.",
                     "- Enter / o: expand/collapse contents or open a focused link.",
                     "- Section headings return to contents.",
                 ]
@@ -1082,11 +1082,7 @@ def _page_screen(
             getattr(curses, "KEY_RIGHT", -1),
         ) and focused_link is not None:
             toc_indices = _toc_link_indices(page)
-            navigation_indices = (
-                toc_indices
-                if focused_link in toc_indices
-                else list(range(len(page.links)))
-            )
+            navigation_indices = list(range(len(page.links)))
             current_index = navigation_indices.index(focused_link)
             direction = (
                 -1
