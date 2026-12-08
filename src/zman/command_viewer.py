@@ -40,6 +40,7 @@ class _Page:
     toc_line: Optional[int]
     source_text: str
     toc_expanded: bool
+    notoc: bool
 
 
 _MAN_REFERENCE = re.compile(
@@ -53,7 +54,12 @@ _STATUS_PLACEHOLDER = re.compile(r"\[\s*[A-Z]+\s*\]")
 PageLoader = Callable[[str, Optional[str]], Optional[tuple[str, str]]]
 
 
-def _page_document(text: str, title: str, toc_expanded: bool = False) -> _Page:
+def _page_document(
+    text: str,
+    title: str,
+    toc_expanded: bool = False,
+    notoc: bool = False,
+) -> _Page:
     source_lines = text.splitlines()
     links: list[_PageLink] = []
     term_lines = frozenset(
@@ -79,43 +85,52 @@ def _page_document(text: str, title: str, toc_expanded: bool = False) -> _Page:
         (line_number for heading, line_number in sections if heading == "NAME"),
         None,
     )
-    toc_insert_at = (
-        next(
-            (
-                line_number
-                for _heading, line_number in sections
-                if name_section is not None and line_number > name_section
-            ),
-            len(source_lines),
+    if notoc:
+        toc_insert_at = 0
+        toc_heading = ""
+        toc_lines: list[str] = []
+        toc_leading_blank = False
+        toc_line = None
+        toc_offset = 0
+        lines = source_lines
+    else:
+        toc_insert_at = (
+            next(
+                (
+                    line_number
+                    for _heading, line_number in sections
+                    if name_section is not None and line_number > name_section
+                ),
+                len(source_lines),
+            )
+            if name_section is not None
+            else 0
         )
-        if name_section is not None
-        else 0
-    )
-    toc_heading = (
-        "TABLE OF CONTENTS [-]" if toc_expanded else "TABLE OF CONTENTS [+]"
-    )
-    toc_lines = [toc_heading]
-    if toc_expanded:
-        toc_lines.extend(f"  {heading}" for heading, _ in sections)
-    toc_lines.append("")
-    toc_leading_blank = bool(
-        sections and toc_insert_at and source_lines[toc_insert_at - 1].strip()
-    )
-    if toc_leading_blank:
-        toc_lines.insert(0, "")
-    toc_line = (
-        toc_insert_at + int(toc_leading_blank) if sections else None
-    )
-    toc_offset = len(toc_lines) if sections else 0
-    lines = (
-        [
-            *source_lines[:toc_insert_at],
-            *toc_lines,
-            *source_lines[toc_insert_at:],
-        ]
-        if sections
-        else source_lines
-    )
+        toc_heading = (
+            "TABLE OF CONTENTS [-]" if toc_expanded else "TABLE OF CONTENTS [+]"
+        )
+        toc_lines = [toc_heading]
+        if toc_expanded:
+            toc_lines.extend(f"  {heading}" for heading, _ in sections)
+        toc_lines.append("")
+        toc_leading_blank = bool(
+            sections and toc_insert_at and source_lines[toc_insert_at - 1].strip()
+        )
+        if toc_leading_blank:
+            toc_lines.insert(0, "")
+        toc_line = (
+            toc_insert_at + int(toc_leading_blank) if sections else None
+        )
+        toc_offset = len(toc_lines) if sections else 0
+        lines = (
+            [
+                *source_lines[:toc_insert_at],
+                *toc_lines,
+                *source_lines[toc_insert_at:],
+            ]
+            if sections
+            else source_lines
+        )
 
     def shift_line(line_number: int) -> int:
         return (
@@ -215,7 +230,7 @@ def _page_document(text: str, title: str, toc_expanded: bool = False) -> _Page:
                 command_spans.add(
                     (index, match.start("command"), match.end("command"))
                 )
-    if sections:
+    if sections and not notoc:
         assert toc_line is not None
         links.append(
             _PageLink(
@@ -343,6 +358,7 @@ def _page_document(text: str, title: str, toc_expanded: bool = False) -> _Page:
         toc_line,
         text,
         toc_expanded,
+        notoc,
     )
 
 
@@ -421,7 +437,12 @@ def _choose_item(screen, curses, title: str, items: list[str]) -> Optional[int]:
             selected = min(len(items) - 1, selected + visible_height)
 
 
-def _show_tutorial(screen, curses, start_page: int = 0) -> None:
+def _show_tutorial(
+    screen,
+    curses,
+    start_page: int = 0,
+    notoc: bool = False,
+) -> None:
     tutorials = [
         [
             "Manual page viewing",
@@ -431,10 +452,17 @@ def _show_tutorial(screen, curses, start_page: int = 0) -> None:
             "- g / G: jump to the top / bottom",
             "- Left/Right: scroll horizontally",
             "- / or ?: search; n / N: next / previous match",
-            "- The table of contents follows NAME and starts collapsed.",
-            "- Tab / Shift+Tab: focus links and the contents toggle.",
-            "- Enter / o: expand/collapse contents or open a focused link.",
-            "- Section headings return to contents; t: choose a section.",
+            *(
+                []
+                if notoc
+                else [
+                    "- The table of contents follows NAME and starts collapsed.",
+                    "- Tab / Shift+Tab: focus links and the contents toggle.",
+                    "- Enter / o: expand/collapse contents or open a focused link.",
+                    "- Section headings return to contents.",
+                ]
+            ),
+            "- t: choose a section.",
             "- s: history; [ / ]: page history",
             "- q / Esc: close the page",
         ],
@@ -501,7 +529,11 @@ def _write(screen, row: int, column: int, text: str, width: int, attribute: int 
         screen.addnstr(row, column, text, available, attribute)
 
 
-def _open_link(link: _PageLink, page_loader: Optional[PageLoader]) -> tuple[Optional[_Page], str]:
+def _open_link(
+    link: _PageLink,
+    page_loader: Optional[PageLoader],
+    notoc: bool = False,
+) -> tuple[Optional[_Page], str]:
     if link.kind == "man":
         if page_loader is None:
             return None, "Manual-page links are unavailable."
@@ -509,7 +541,7 @@ def _open_link(link: _PageLink, page_loader: Optional[PageLoader]) -> tuple[Opti
         if loaded is None:
             return None, f"Manual page not found: {link.target}({link.section})"
         title, text = loaded
-        return _page_document(text, title), f"Opened {title}"
+        return _page_document(text, title, notoc=notoc), f"Opened {title}"
     target = f"mailto:{link.target}" if link.kind == "email" else link.target
     if link.kind == "file":
         target = Path(target).resolve().as_uri()
@@ -985,7 +1017,7 @@ def _page_screen(
         elif key == "\x15":
             scroll = max(0, scroll - max(1, page_height // 2))
         elif key in ("h", "H", getattr(curses, "KEY_F1", -1)):
-            _show_tutorial(screen, curses)
+            _show_tutorial(screen, curses, notoc=page.notoc)
         elif key in (getattr(curses, "KEY_LEFT", -1), "<"):
             horizontal_scroll = max(0, horizontal_scroll - 8)
         elif key in (getattr(curses, "KEY_RIGHT", -1), ">"):
@@ -1010,6 +1042,7 @@ def _page_screen(
                     page.source_text,
                     page.title,
                     toc_expanded=not page.toc_expanded,
+                    notoc=page.notoc,
                 )
                 history[history_index] = expanded_page
                 scroll = expanded_page.toc_line or 0
@@ -1046,7 +1079,7 @@ def _page_screen(
                     status = f"Section: {link.target}"
             else:
                 try:
-                    linked_page, status = _open_link(link, page_loader)
+                    linked_page, status = _open_link(link, page_loader, page.notoc)
                 except (OSError, ValueError, CommandViewerError) as exc:
                     linked_page = None
                     status = str(exc)
@@ -1108,6 +1141,7 @@ def view_page(
     text: str,
     title: str = "Manual page",
     page_loader: Optional[PageLoader] = None,
+    notoc: bool = False,
 ) -> Optional[list[str]]:
     """View a page and return a command selected from its command builder."""
     try:
@@ -1118,7 +1152,10 @@ def view_page(
         ) from exc
     try:
         return curses.wrapper(
-            _page_screen, _page_document(text, title), page_loader, curses
+            _page_screen,
+            _page_document(text, title, notoc=notoc),
+            page_loader,
+            curses,
         )
     except curses.error as exc:
         raise CommandViewerError(

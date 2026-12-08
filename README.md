@@ -70,6 +70,8 @@ zman printf
 zman -v printf
 zman -m printf
 zman --plain printf
+zman --notoc printf
+zman -ntc printf
 zman -k printf
 zman -kw print
 zman --zotman printf
@@ -99,6 +101,9 @@ Use `-m` when explicitly requesting one page or path.
 the interactive viewer. It is also selected automatically in 3270/dumb
 terminals and local z/OS sessions without an SSH terminal. Combine it with
 `-k` or `-kw` to print matching page names and descriptions without a selector.
+
+**`--notoc, -ntc [section] page`** opens the page without adding the interactive
+table of contents. Section navigation with `t` remains available.
 
 **`-k, --keyword keyword`** opens a selectable list of pages matching the
 keyword in the page name or description. In plain mode, matches are printed
@@ -159,7 +164,8 @@ references.
 The page viewer supports pager-style scrolling, a linked table of contents
 after the NAME section that starts collapsed, navigation history, incremental
 in-page search, and keyboard-openable links to manual pages, URLs, email
-addresses, and existing local paths. Tab and Shift+Tab focus the contents
+addresses, and existing local paths. Use `--notoc` or `-ntc` to suppress the
+linked table of contents. Tab and Shift+Tab focus the contents
 toggle; press Enter to expand or collapse it. Section headings link back to the
 contents. Press `h` in the viewer for its key reference, or `t` to choose a
 section.

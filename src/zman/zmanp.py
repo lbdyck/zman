@@ -237,6 +237,7 @@ def _usage() -> str:
         "       zman --view [section] page\n"
         "       zman -m, --manpage page\n"
         "       zman --plain [section] page\n"
+        "       zman --notoc, -ntc [section] page\n"
         "       zman -k keyword\n"
         "       zman -kw word\n"
         "       zman --plain -k keyword\n"
@@ -248,6 +249,7 @@ def _usage() -> str:
         "With no page, zman lists the results of man -k .\n"
         "-v without a page displays the version, like --version.\n"
         "--plain prints pages or keyword matches without opening a curses screen.\n"
+        "--notoc, -ntc disables the interactive table of contents.\n"
         "Page requests use the local viewer; use --zotman to delegate explicitly.\n"
     )
 
@@ -392,7 +394,10 @@ def _load_apropos_pages(keyword: str) -> Optional[list[ManPage]]:
 
 
 def _select_from_index(
-    keyword: str, whole_word: bool = False, plain: bool = False
+    keyword: str,
+    whole_word: bool = False,
+    plain: bool = False,
+    notoc: bool = False,
 ) -> int:
     pages = _load_apropos_pages(keyword)
     if pages is None:
@@ -414,7 +419,12 @@ def _select_from_index(
             return 1
         if selected is None:
             return 0
-        result = _open_page([selected.section, selected.name])
+        if notoc:
+            result = _open_page(
+                [selected.section, selected.name], notoc=True
+            )
+        else:
+            result = _open_page([selected.section, selected.name])
         if result != 0:
             return result
 
@@ -439,7 +449,11 @@ def _load_linked_page(
     return title, rendered
 
 
-def _open_page(arguments: list[str], plain: bool = False) -> int:
+def _open_page(
+    arguments: list[str],
+    plain: bool = False,
+    notoc: bool = False,
+) -> int:
     request = _requested_page(arguments)
     if request is None:
         print("zman: request is not supported by the local viewer", file=sys.stderr)
@@ -471,7 +485,12 @@ def _open_page(arguments: list[str], plain: bool = False) -> int:
 
     try:
         title = f"{page_name}({section})" if section else page_name
-        command = view_page(rendered, title, _load_linked_page)
+        if notoc:
+            command = view_page(
+                rendered, title, _load_linked_page, notoc=True
+            )
+        else:
+            command = view_page(rendered, title, _load_linked_page)
     except CommandViewerError as exc:
         print(f"zman: {exc}", file=sys.stderr)
         return 1
@@ -486,7 +505,12 @@ def main(argv: Optional[list[str]] = None) -> int:
         return _fallback(arguments[1:])
     plain = "--plain" in arguments
     if plain:
-        arguments.remove("--plain")
+        arguments = [argument for argument in arguments if argument != "--plain"]
+    notoc = "--notoc" in arguments or "-ntc" in arguments
+    if notoc:
+        arguments = [
+            argument for argument in arguments if argument not in ("--notoc", "-ntc")
+        ]
     if arguments in (["-h"], ["--help"]):
         print(_usage(), end="")
         return 0
@@ -495,7 +519,7 @@ def main(argv: Optional[list[str]] = None) -> int:
         return 0
 
     if not arguments:
-        return _select_from_index(".", plain=plain)
+        return _select_from_index(".", plain=plain, notoc=notoc)
     if arguments[0] == "--zotman":
         return _fallback(arguments[1:])
     if arguments[0] in ("-v", "--view"):
@@ -503,28 +527,39 @@ def main(argv: Optional[list[str]] = None) -> int:
         if _requested_page(page_arguments) is None:
             print("zman: -v requires [section] page or a page path", file=sys.stderr)
             return 2
+        if notoc:
+            return _open_page(page_arguments, plain=plain, notoc=True)
         return _open_page(page_arguments, plain=plain)
     if arguments[0] in ("-m", "--manpage"):
         if len(arguments) != 2:
             print("zman: -m requires one manual page name", file=sys.stderr)
             return 2
+        if notoc:
+            return _open_page([arguments[1]], plain=plain, notoc=True)
         return _open_page([arguments[1]], plain=plain)
     if arguments[0] == "-kw":
         if len(arguments) < 2:
             print("zman: -kw requires a word", file=sys.stderr)
             return 2
         return _select_from_index(
-            " ".join(arguments[1:]), whole_word=True, plain=plain
+            " ".join(arguments[1:]),
+            whole_word=True,
+            plain=plain,
+            notoc=notoc,
         )
     if arguments[0] in ("-k", "--keyword"):
         if len(arguments) < 2:
             print("zman: -k requires a keyword", file=sys.stderr)
             return 2
-        return _select_from_index(" ".join(arguments[1:]), plain=plain)
+        return _select_from_index(
+            " ".join(arguments[1:]), plain=plain, notoc=notoc
+        )
     if arguments[0].startswith("-"):
         print(f"zman: unknown option: {arguments[0]}", file=sys.stderr)
         print(_usage(), end="", file=sys.stderr)
         return 2
+    if notoc:
+        return _open_page(arguments, plain=plain, notoc=True)
     return _open_page(arguments, plain=plain)
 
 

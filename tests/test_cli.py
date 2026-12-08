@@ -184,6 +184,17 @@ class CliTests(unittest.TestCase):
         self.assertEqual(result, 0)
         open_page.assert_called_once_with(["sample"], plain=False)
 
+    def test_notoc_options_disable_table_of_contents_in_viewer(self):
+        for notoc_option in ("--notoc", "-ntc"):
+            with self.subTest(notoc_option=notoc_option):
+                with patch("zman.zmanp._open_page", return_value=0) as open_page:
+                    result = main([notoc_option, "sample"])
+
+                self.assertEqual(result, 0)
+                open_page.assert_called_once_with(
+                    ["sample"], plain=False, notoc=True
+                )
+
     def test_plain_option_prints_page_without_opening_viewer(self):
         with tempfile.TemporaryDirectory() as temporary_directory:
             man1 = Path(temporary_directory) / "man1"

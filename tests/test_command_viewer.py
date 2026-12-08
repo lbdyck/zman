@@ -464,6 +464,16 @@ class CommandScreenTests(unittest.TestCase):
 
 
 class PageNavigationTests(unittest.TestCase):
+    def test_notoc_option_removes_table_of_contents(self):
+        page = _page_document(
+            "NAME\nsample\nDESCRIPTION\nA sample page.\n",
+            "sample",
+            notoc=True,
+        )
+        self.assertIsNone(page.toc_line)
+        self.assertNotIn("TABLE OF CONTENTS [+]", page.lines)
+        self.assertFalse(any(link.kind in {"toc", "toc-toggle"} for link in page.links))
+
     def test_finds_manual_url_and_email_links(self):
         page = _page_document(
             "Read printf(1), https://example.com/docs, or user@example.com.",
