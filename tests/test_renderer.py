@@ -9,6 +9,7 @@ from zman.renderer import (
     UnsupportedPage,
     _decode_page,
     _inline,
+    _render_width,
     read_page,
     render_page,
 )
@@ -387,6 +388,28 @@ Visible text.
         self.assertIn("zman, man", rendered)
         self.assertIn("zotman", rendered)
 
+
+class RenderWidthTests(unittest.TestCase):
+    def test_manwidth_overrides_terminal_width(self):
+        with patch.dict(os.environ, {"MANWIDTH": "50"}):
+            self.assertEqual(_render_width(), 50)
+
+    def test_invalid_manwidth_is_ignored(self):
+        for value in ("abc", "0", "-5", ""):
+            with self.subTest(value=value):
+                with patch.dict(os.environ, {"MANWIDTH": value}):
+                    with patch(
+                        "zman.renderer.shutil.get_terminal_size",
+                        return_value=os.terminal_size((90, 24)),
+                    ):
+                        self.assertEqual(_render_width(), 89)
+
+    def test_manwidth_controls_paragraph_wrapping(self):
+        page = ".TH X 1\n.SH DESCRIPTION\n" + ("word " * 40) + "\n"
+        with patch.dict(os.environ, {"MANWIDTH": "30"}):
+            rendered = render_page(page)
+
+        self.assertTrue(all(len(line) <= 30 for line in rendered.splitlines()))
 
 if __name__ == "__main__":
     unittest.main()

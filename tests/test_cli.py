@@ -10,8 +10,18 @@ from pathlib import Path
 from unittest.mock import patch
 
 from zman import __version__
-from zman.zmanp import _apropos_commands, _load_apropos_pages, find_page, main
 from zman.selection import ManPage
+from zman.zmanp import (
+    _apropos_commands,
+    _extract_flags,
+    _is_line_mode_terminal,
+    _load_apropos_pages,
+    _name_snippet,
+    _page_description,
+    _read_page_with_zotman,
+    find_page,
+    main,
+)
 
 
 class FindPageTests(unittest.TestCase):
@@ -141,13 +151,12 @@ class FindPageTests(unittest.TestCase):
                     )
                     self.assertEqual(find_page("printf", None, {}), page)
 
-            run.assert_called_once_with(
-                ["/usr/bin/man", "-w", "printf"],
-                check=False,
-                capture_output=True,
-                text=True,
-                env=os.environ,
+            run.assert_called_once()
+            self.assertEqual(
+                run.call_args.args[0], ["/usr/bin/man", "-w", "printf"]
             )
+            self.assertEqual(run.call_args.kwargs["errors"], "replace")
+            self.assertGreater(run.call_args.kwargs["timeout"], 0)
 
     def test_ignores_unrelated_page_path_returned_by_man(self):
         with tempfile.TemporaryDirectory() as temporary_directory:
@@ -168,18 +177,162 @@ class FindPageTests(unittest.TestCase):
 
         self.assertEqual(stderr.getvalue(), "")
 
+    def test_finds_compressed_page_by_name_without_listing_directory(self):
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            man1 = Path(temporary_directory) / "man1"
+            man1.mkdir()
+            page = man1 / "sample.1.gz"
+            page.write_bytes(b"")
+
+            original_iterdir = Path.iterdir
+
+            def guarded_iterdir(path):
+                if path == man1:
+                    raise AssertionError("man1 should not be listed")
+                return original_iterdir(path)
+
+            with patch.object(Path, "iterdir", guarded_iterdir):
+                with patch("zman.zmanp._find_page_with_man", return_value=None):
+                    found = find_page("sample", "1", {"MANPATH": temporary_directory})
+
+        self.assertEqual(found, page)
+
+    def test_finds_page_in_extended_section_directory_by_scanning(self):
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            man1p = Path(temporary_directory) / "man1p"
+            man1p.mkdir()
+            page = man1p / "sample.1p"
+            page.write_text(".TH SAMPLE 1P\n", encoding="utf-8")
+
+            found = find_page("sample", None, {"MANPATH": temporary_directory})
+
+        self.assertEqual(found, page)
+
+    def test_section_filter_skips_other_section_directories(self):
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            man1 = Path(temporary_directory) / "man1"
+            man1.mkdir()
+            (man1 / "sample.1").write_text(".TH SAMPLE 1\n", encoding="utf-8")
+
+            with patch("zman.zmanp._find_page_with_man", return_value=None):
+                found = find_page("sample", "3", {"MANPATH": temporary_directory})
+
+        self.assertIsNone(found)
+
+
+class HelperTests(unittest.TestCase):
+    def test_extract_flags_removes_global_options(self):
+        self.assertEqual(
+            _extract_flags(["--plain", "-ntc", "1", "printf"]),
+            (True, True, ["1", "printf"]),
+        )
+        self.assertEqual(_extract_flags(["printf"]), (False, False, ["printf"]))
+        self.assertEqual(
+            _extract_flags(["--notoc", "-k", "x"]), (False, True, ["-k", "x"])
+        )
+
+    def test_non_terminal_stdio_selects_line_mode(self):
+        with patch.dict(os.environ, {"TERM": "xterm"}, clear=True):
+            with patch("zman.zmanp._stdio_is_terminal", return_value=False):
+                self.assertTrue(_is_line_mode_terminal())
+            with patch("zman.zmanp._stdio_is_terminal", return_value=True):
+                self.assertFalse(_is_line_mode_terminal())
+
+    def test_piped_output_prints_page_instead_of_starting_curses(self):
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            man1 = Path(temporary_directory) / "man1"
+            man1.mkdir()
+            (man1 / "sample.1").write_text(
+                ".TH SAMPLE 1\n.SH NAME\nsample - piped\n", encoding="utf-8"
+            )
+            stdout = io.StringIO()
+            with patch.dict(
+                os.environ, {"MANPATH": temporary_directory, "TERM": "xterm"}
+            ):
+                with patch("zman.zmanp._stdio_is_terminal", return_value=False):
+                    with patch("zman.zmanp.view_page") as view:
+                        with contextlib.redirect_stdout(stdout):
+                            result = main(["sample"])
+
+        self.assertEqual(result, 0)
+        self.assertIn("sample - piped", stdout.getvalue())
+        view.assert_not_called()
+
+    def test_name_snippet_stops_at_next_section(self):
+        text = ".TH X 1\n.SH NAME\nx \\- thing\n.SH SYNOPSIS\nx [opts]\n"
+
+        self.assertEqual(_name_snippet(text), ".TH X 1\n.SH NAME\nx \\- thing\n")
+        self.assertIs(_name_snippet("plain text page"), "plain text page")
+
+    def test_page_description_reads_name_without_rendering_later_sections(self):
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            page = Path(temporary_directory) / "x.1"
+            page.write_text(
+                ".TH X 1\n.SH NAME\nx \\- the thing\n.SH DESCRIPTION\n.de custom\n",
+                encoding="utf-8",
+            )
+
+            self.assertEqual(_page_description(page), "the thing")
+
+    def test_zotman_timeout_is_reported_not_raised(self):
+        stderr = io.StringIO()
+        with patch("zman.zmanp.shutil.which", return_value="/tools/zotman"):
+            with patch(
+                "zman.zmanp.subprocess.run",
+                side_effect=subprocess.TimeoutExpired(["/tools/zotman"], 60),
+            ):
+                with contextlib.redirect_stderr(stderr):
+                    text = _read_page_with_zotman("printf", None, {})
+
+        self.assertIsNone(text)
+        self.assertIn("unable to run zotman", stderr.getvalue())
+
+    def test_apropos_timeout_falls_back_to_local_pages(self):
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            man1 = Path(temporary_directory) / "man1"
+            man1.mkdir()
+            (man1 / "git.1").write_text(
+                ".TH GIT 1\n.SH NAME\ngit \\- tracker\n", encoding="utf-8"
+            )
+            with patch.dict(os.environ, {"MANPATH": temporary_directory}):
+                with patch(
+                    "zman.zmanp._apropos_commands",
+                    return_value=[["/bin/man", "-k", "git"]],
+                ):
+                    with patch(
+                        "zman.zmanp.subprocess.run",
+                        side_effect=subprocess.TimeoutExpired(["/bin/man"], 60),
+                    ):
+                        pages = _load_apropos_pages("git")
+
+        self.assertEqual(pages, [ManPage("git", "1", "tracker")])
+
+    def test_helper_output_is_decoded_with_replacement(self):
+        result = subprocess.CompletedProcess(["/tools/zotman"], 0, stdout="ok\n", stderr="")
+        with patch("zman.zmanp.shutil.which", return_value="/tools/zotman"):
+            with patch("zman.zmanp.subprocess.run", return_value=result) as run:
+                _read_page_with_zotman("printf", None, {})
+
+        self.assertEqual(run.call_args.kwargs["errors"], "replace")
+        self.assertIn("timeout", run.call_args.kwargs)
+
 
 class CliTests(unittest.TestCase):
-    def test_version_matches_project_metadata_and_manpage(self):
+    def setUp(self):
+        patcher = patch("zman.zmanp._stdio_is_terminal", return_value=True)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def test_version_is_single_sourced_and_matches_manpage(self):
         project_root = Path(__file__).parents[1]
         pyproject = (project_root / "pyproject.toml").read_text(encoding="utf-8")
-        version_match = re.search(r'(?m)^version = "([^"]+)"$', pyproject)
         man_header = (project_root / "man" / "zman.1").read_text(
             encoding="utf-8"
         ).splitlines()[0]
 
-        self.assertIsNotNone(version_match)
-        self.assertEqual(version_match.group(1), __version__)
+        self.assertIn('dynamic = ["version"]', pyproject)
+        self.assertIn('attr = "zman.__version__"', pyproject)
+        self.assertIsNone(re.search(r'(?m)^version = "', pyproject))
         self.assertIn(f'"zman {__version__}"', man_header)
 
     def test_short_v_without_arguments_displays_version(self):
@@ -195,7 +348,7 @@ class CliTests(unittest.TestCase):
             result = main(["-v", "sample"])
 
         self.assertEqual(result, 0)
-        open_page.assert_called_once_with(["sample"], plain=False)
+        open_page.assert_called_once_with(["sample"], plain=False, notoc=False)
 
     def test_notoc_options_disable_table_of_contents_in_viewer(self):
         for notoc_option in ("--notoc", "-ntc"):
@@ -421,7 +574,7 @@ class CliTests(unittest.TestCase):
 
         self.assertEqual(result, 0)
         self.assertEqual(select.call_count, 2)
-        open_page.assert_called_once_with(["1", "printf"])
+        open_page.assert_called_once_with(["1", "printf"], notoc=False)
 
     def test_keyword_word_option_filters_whole_words(self):
         pages = [

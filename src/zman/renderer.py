@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import gzip
+import os
 import re
 import shutil
 import textwrap
@@ -450,6 +451,14 @@ def _split_roff_conditional_closers(lines: list[str]) -> list[str]:
     return result
 
 
+def _render_width() -> int:
+    """Return the wrap width: ``MANWIDTH`` if valid, else the terminal width."""
+    manwidth = os.environ.get("MANWIDTH", "").strip()
+    if manwidth.isdigit() and int(manwidth) > 0:
+        return max(20, int(manwidth))
+    return max(20, shutil.get_terminal_size((80, 24)).columns - 1)
+
+
 def render_page(text: str) -> str:
     """Render a plain-text page or common man macros to terminal-friendly text."""
     text = text.replace("\r\n", "\n").replace("\r", "\n").replace("\x85", "\n")
@@ -471,7 +480,7 @@ def render_page(text: str) -> str:
     tag_indent: Optional[int] = None
     paragraph = ""
     paragraph_indent = 0
-    width = max(20, shutil.get_terminal_size((80, 24)).columns - 1)
+    width = _render_width()
 
     def flush_paragraph() -> None:
         nonlocal paragraph

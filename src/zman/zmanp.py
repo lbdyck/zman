@@ -26,6 +26,7 @@ from zman.selection import (
 )
 
 _COMPRESSION_SUFFIXES = (".gz", ".bz2", ".xz")
+_SUBPROCESS_TIMEOUT = 60
 _DEFAULT_MANPATH = (
     "/usr/share/man",
     "/usr/local/share/man",
@@ -35,7 +36,7 @@ _DEFAULT_MANPATH = (
 _SECTION_PATTERN = re.compile(r"^[0-9][A-Za-z0-9]*$")
 
 
-def _man_directories(env: dict[str, str]) -> list[Path]:
+def _man_directories(env: Mapping[str, str]) -> list[Path]:
     configured = env.get("MANPATH")
     roots = configured.split(os.pathsep) if configured else []
     locale_name = (
@@ -93,6 +94,67 @@ def _man_directories(env: dict[str, str]) -> list[Path]:
     return directories
 
 
+def _run_captured(
+    command: list[str], env: Optional[Mapping[str, str]] = None
+) -> subprocess.CompletedProcess:
+    """Run a helper command and capture its text output.
+
+    Undecodable bytes are replaced instead of raising, and the command is
+    abandoned after ``_SUBPROCESS_TIMEOUT`` seconds so a hung helper cannot
+    freeze zman.  Callers must handle ``OSError`` and
+    ``subprocess.TimeoutExpired``.
+    """
+    return subprocess.run(
+        command,
+        check=False,
+        capture_output=True,
+        text=True,
+        errors="replace",
+        timeout=_SUBPROCESS_TIMEOUT,
+        env=None if env is None else {**os.environ, **env},
+    )
+
+
+_NAME_HEADING = re.compile(r'(?i)^\.SH\s+"?NAME"?\s*$')
+_SECTION_MACRO = re.compile(r"^\.S[HS]\b")
+
+
+def _name_snippet(text: str) -> str:
+    """Return the page preamble through the NAME section, if it can be isolated."""
+    lines = text.splitlines()
+    start = next(
+        (index for index, line in enumerate(lines) if _NAME_HEADING.match(line)),
+        None,
+    )
+    if start is None:
+        return text
+    end = next(
+        (
+            index
+            for index in range(start + 1, len(lines))
+            if _SECTION_MACRO.match(lines[index])
+        ),
+        None,
+    )
+    if end is None:
+        return text
+    return "\n".join(lines[:end]) + "\n"
+
+
+def _page_description(path: Path) -> str:
+    """Read a page's NAME description without rendering the whole page."""
+    text = read_page(path)
+    snippet = _name_snippet(text)
+    if snippet is not text:
+        try:
+            description = _name_description(render_page(snippet))
+        except UnsupportedPage:
+            description = ""
+        if description:
+            return description
+    return _name_description(render_page(text))
+
+
 def _name_description(rendered: str) -> str:
     in_name_section = False
     for line in rendered.splitlines():
@@ -130,7 +192,7 @@ def _local_apropos_pages(keyword: str) -> list[ManPage]:
             if key in seen:
                 continue
             try:
-                description = _name_description(render_page(read_page(entry)))
+                description = _page_description(entry)
             except (OSError, UnsupportedPage) as exc:
                 scan_error = scan_error or exc
                 continue
@@ -155,7 +217,7 @@ def _manpage_identity(path: Path) -> Optional[tuple[str, str]]:
             filename = filename[: -len(compression)]
             break
     match = re.fullmatch(r"(.+)\.([0-9][A-Za-z0-9]*)", filename)
-    return match.groups() if match else None
+    return (match.group(1), match.group(2)) if match else None
 
 
 def find_page(name: str, section: Optional[str], env: Mapping[str, str]) -> Optional[Path]:
@@ -175,8 +237,51 @@ def find_page(name: str, section: Optional[str], env: Mapping[str, str]) -> Opti
         if match:
             name, section = match.groups()
 
+    directories = _man_directories(env)
+    candidates = _direct_candidates(directories, name, section)
+    if not candidates:
+        candidates = _scanned_candidates(directories, name, section)
+    if candidates:
+        return sorted(candidates, key=lambda path: (path.suffix, str(path)))[0]
+    return _find_page_with_man(name, section, env)
+
+
+def _directory_section(directory: Path) -> str:
+    return directory.name[3:] if directory.name.startswith("man") else ""
+
+
+def _direct_candidates(
+    directories: list[Path], name: str, section: Optional[str]
+) -> list[Path]:
+    """Look up ``name.<section>[.gz|.bz2|.xz]`` by name, without listing directories.
+
+    Directories that are not ``man<section>`` are scanned, since the page's
+    section cannot be inferred from them.
+    """
     candidates: list[Path] = []
-    for directory in _man_directories(env):
+    for directory in directories:
+        directory_section = _directory_section(directory)
+        if not _SECTION_PATTERN.fullmatch(directory_section):
+            candidates.extend(_scanned_candidates([directory], name, section))
+            continue
+        if section is not None and section != directory_section:
+            continue
+        for suffix in ("", *_COMPRESSION_SUFFIXES):
+            entry = directory / f"{name}.{directory_section}{suffix}"
+            try:
+                if entry.is_file():
+                    candidates.append(entry)
+            except OSError:
+                continue
+    return candidates
+
+
+def _scanned_candidates(
+    directories: list[Path], name: str, section: Optional[str]
+) -> list[Path]:
+    """Find pages by listing each directory (handles sections such as ``1p``)."""
+    candidates: list[Path] = []
+    for directory in directories:
         try:
             for entry in directory.iterdir():
                 if not entry.is_file():
@@ -189,9 +294,7 @@ def find_page(name: str, section: Optional[str], env: Mapping[str, str]) -> Opti
                     candidates.append(entry)
         except OSError:
             continue
-    if candidates:
-        return sorted(candidates, key=lambda path: (path.suffix, str(path)))[0]
-    return _find_page_with_man(name, section, env)
+    return candidates
 
 
 def _requested_page(arguments: list[str]) -> Optional[tuple[str, Optional[str]]]:
@@ -218,10 +321,20 @@ def _fallback(arguments: list[str]) -> int:
         return 127
 
 
+def _stdio_is_terminal() -> bool:
+    """True when both stdin and stdout are terminals (curses can run)."""
+    for stream in (sys.stdin, sys.stdout):
+        isatty = getattr(stream, "isatty", None)
+        if isatty is None or not isatty():
+            return False
+    return True
+
+
 def _is_line_mode_terminal() -> bool:
     term = os.environ.get("TERM", "").lower()
     return (
-        term == "dumb"
+        not _stdio_is_terminal()
+        or term == "dumb"
         or bool(re.search(r"327[0-9]", term))
         or (
             sys.platform == "zos"
@@ -286,14 +399,8 @@ def _find_page_with_man(
         command.append(section)
     command.append(name)
     try:
-        result = subprocess.run(
-            command,
-            check=False,
-            capture_output=True,
-            text=True,
-            env={**os.environ, **env},
-        )
-    except OSError as exc:
+        result = _run_captured(command, env)
+    except (OSError, subprocess.TimeoutExpired) as exc:
         print(f"zman: unable to ask {man} for page location: {exc}", file=sys.stderr)
         return None
     if result.returncode != 0:
@@ -325,14 +432,8 @@ def _read_page_with_zotman(
         command.append(section)
     command.append(name)
     try:
-        result = subprocess.run(
-            command,
-            check=False,
-            capture_output=True,
-            text=True,
-            env={**os.environ, **env},
-        )
-    except OSError as exc:
+        result = _run_captured(command, env)
+    except (OSError, subprocess.TimeoutExpired) as exc:
         print(f"zman: unable to run zotman: {exc}", file=sys.stderr)
         return None
     if result.returncode != 0:
@@ -361,13 +462,8 @@ def _load_apropos_pages(keyword: str) -> Optional[list[ManPage]]:
     last_error = ""
     for command in commands:
         try:
-            result = subprocess.run(
-                command,
-                check=False,
-                capture_output=True,
-                text=True,
-            )
-        except OSError as exc:
+            result = _run_captured(command)
+        except (OSError, subprocess.TimeoutExpired) as exc:
             last_error = f"unable to run {command[0]}: {exc}"
             continue
         if result.returncode != 0:
@@ -422,12 +518,7 @@ def _select_from_index(
             return 1
         if selected is None:
             return 0
-        if notoc:
-            result = _open_page(
-                [selected.section, selected.name], notoc=True
-            )
-        else:
-            result = _open_page([selected.section, selected.name])
+        result = _open_page([selected.section, selected.name], notoc=notoc)
         if result != 0:
             return result
 
@@ -503,12 +594,7 @@ def _open_page(
 
     try:
         title = f"{page_name}({section})" if section else page_name
-        if notoc:
-            command = view_page(
-                rendered, title, _load_linked_page, notoc=True
-            )
-        else:
-            command = view_page(rendered, title, _load_linked_page)
+        command = view_page(rendered, title, _load_linked_page, notoc=notoc)
     except CommandViewerError as exc:
         print(f"zman: {exc}", file=sys.stderr)
         return 1
@@ -517,18 +603,26 @@ def _open_page(
     return 0
 
 
+def _extract_flags(arguments: list[str]) -> tuple[bool, bool, list[str]]:
+    """Remove the global ``--plain`` and ``--notoc``/``-ntc`` flags.
+
+    Returns ``(plain, notoc, remaining_arguments)``.
+    """
+    plain = "--plain" in arguments
+    notoc = "--notoc" in arguments or "-ntc" in arguments
+    remaining = [
+        argument
+        for argument in arguments
+        if argument not in ("--plain", "--notoc", "-ntc")
+    ]
+    return plain, notoc, remaining
+
+
 def main(argv: Optional[list[str]] = None) -> int:
     arguments = list(sys.argv[1:] if argv is None else argv)
     if arguments and arguments[0] == "--zotman":
         return _fallback(arguments[1:])
-    plain = "--plain" in arguments
-    if plain:
-        arguments = [argument for argument in arguments if argument != "--plain"]
-    notoc = "--notoc" in arguments or "-ntc" in arguments
-    if notoc:
-        arguments = [
-            argument for argument in arguments if argument not in ("--notoc", "-ntc")
-        ]
+    plain, notoc, arguments = _extract_flags(arguments)
     if arguments in (["-h"], ["--help"]):
         print(_usage(), end="")
         return 0
@@ -538,23 +632,17 @@ def main(argv: Optional[list[str]] = None) -> int:
 
     if not arguments:
         return _select_from_index(".", plain=plain, notoc=notoc)
-    if arguments[0] == "--zotman":
-        return _fallback(arguments[1:])
     if arguments[0] in ("-v", "--view"):
         page_arguments = arguments[1:]
         if _requested_page(page_arguments) is None:
             print("zman: -v requires [section] page or a page path", file=sys.stderr)
             return 2
-        if notoc:
-            return _open_page(page_arguments, plain=plain, notoc=True)
-        return _open_page(page_arguments, plain=plain)
+        return _open_page(page_arguments, plain=plain, notoc=notoc)
     if arguments[0] in ("-m", "--manpage"):
         if len(arguments) != 2:
             print("zman: -m requires one manual page name", file=sys.stderr)
             return 2
-        if notoc:
-            return _open_page([arguments[1]], plain=plain, notoc=True)
-        return _open_page([arguments[1]], plain=plain)
+        return _open_page([arguments[1]], plain=plain, notoc=notoc)
     if arguments[0] == "-kw":
         if len(arguments) < 2:
             print("zman: -kw requires a word", file=sys.stderr)
@@ -576,9 +664,7 @@ def main(argv: Optional[list[str]] = None) -> int:
         print(f"zman: unknown option: {arguments[0]}", file=sys.stderr)
         print(_usage(), end="", file=sys.stderr)
         return 2
-    if notoc:
-        return _open_page(arguments, plain=plain, notoc=True)
-    return _open_page(arguments, plain=plain)
+    return _open_page(arguments, plain=plain, notoc=notoc)
 
 
 if __name__ == "__main__":
