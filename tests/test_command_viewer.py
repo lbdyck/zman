@@ -527,7 +527,7 @@ class CommandScreenTests(unittest.TestCase):
 
 class PageNavigationTests(unittest.TestCase):
     def test_arrow_keys_move_between_links_and_enter_opens_selected_link(self):
-        screen = FakeScreen(["\t", 103, "\n", "q"])
+        screen = FakeScreen(["\t", 103, "\n", "q", "q"])
         curses = SimpleNamespace(
             A_BOLD=1,
             A_REVERSE=2,
@@ -570,7 +570,7 @@ class PageNavigationTests(unittest.TestCase):
             for index, link in enumerate(page.links)
             if link.kind == "man" and link.target == "git-add"
         )
-        screen = FakeScreen(["\t", *([103] * man_link_index), "\n", "q"])
+        screen = FakeScreen(["\t", *([103] * man_link_index), "\n", "q", "q"])
         curses = SimpleNamespace(
             A_BOLD=1,
             A_REVERSE=2,
@@ -596,8 +596,49 @@ class PageNavigationTests(unittest.TestCase):
 
         self.assertEqual(requested, [("git-add", "1")])
 
+    def test_closing_linked_page_returns_with_originating_link_focused(self):
+        screen = FakeScreen(["\t", "\n", "q", "q"])
+        curses = SimpleNamespace(
+            A_BOLD=1,
+            A_REVERSE=2,
+            A_UNDERLINE=4,
+            KEY_BACKSPACE=100,
+            KEY_BTAB=101,
+            KEY_DC=102,
+            KEY_ENTER=104,
+            KEY_LEFT=108,
+            KEY_RIGHT=111,
+            KEY_UP=112,
+            KEY_DOWN=103,
+            error=RuntimeError,
+            curs_set=lambda _visibility: None,
+        )
+        requested = []
+
+        def load_page(name, section):
+            requested.append((name, section))
+            return "manual page contents", "git-add(1)"
+
+        page = _page_document("Read git-add(1)", "git")
+        git_add_link = next(
+            link for link in page.links if link.kind == "man" and link.target == "git-add"
+        )
+
+        _page_screen(screen, page, load_page, curses)
+
+        self.assertEqual(requested, [("git-add", "1")])
+        self.assertTrue(
+            any(
+                frame.get((git_add_link.line, git_add_link.start))
+                == "git-add(1)"
+                and attributes.get((git_add_link.line, git_add_link.start))
+                == (curses.A_REVERSE | curses.A_BOLD)
+                for frame, attributes in zip(screen.frames, screen.attribute_frames)
+            )
+        )
+
     def test_clicking_git_command_reference_opens_its_manpage(self):
-        screen = FakeScreen([300, "q"])
+        screen = FakeScreen([300, "q", "q"])
         curses = SimpleNamespace(
             A_BOLD=1,
             A_REVERSE=2,
@@ -672,7 +713,7 @@ class PageNavigationTests(unittest.TestCase):
         self.assertEqual(_next_match(matches, (0, 6), -1), (1, 7))
 
     def test_searching_for_manpage_reference_focuses_it_for_enter(self):
-        screen = FakeScreen(["/", *"git-add", "\n", "\n", "q"])
+        screen = FakeScreen(["/", *"git-add", "\n", "\n", "q", "q"])
         curses = SimpleNamespace(
             A_BOLD=1,
             A_REVERSE=2,

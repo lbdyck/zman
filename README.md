@@ -128,9 +128,10 @@ using zman's local viewer. Remaining arguments are passed unchanged.
 In the page viewer, press `c` or F2 to open the command-entry box at the top
 of the page. Enter a command while scrolling, press Enter, and choose Execute
 or Cancel. Commands run only after selecting Execute and are split into
-arguments without shell expansion or shell operators. Esc returns to the page;
-`q` or Esc closes it. The viewer's instructions are displayed on one line at
-the bottom of the screen.
+arguments without shell expansion or shell operators. Esc returns to the page.
+When viewing a linked manual page, `q` or Esc returns to the referring page
+with the link focused; on the initial page, they close the viewer. The viewer's
+instructions are displayed on one line at the bottom of the screen.
 Press F1 for a two-part tutorial covering general page viewing and command
 creation. While entering a command, F1 opens the command-creation tutorial
 directly.

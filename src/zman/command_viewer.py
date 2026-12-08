@@ -492,7 +492,7 @@ def _show_tutorial(
             ),
             "- t: choose a section.",
             "- s: history; [ / ]: page history",
-            "- q / Esc: close the page",
+            "- q / Esc: return from a linked page, or close the viewer",
         ],
         [
             "Creating and running a command",
@@ -878,6 +878,7 @@ def _page_screen(
         "search": getattr(curses, "A_STANDOUT", curses.A_REVERSE),
     }
     history = [initial_page]
+    history_return_focus: list[Optional[int]] = [None]
     history_index = 0
     page = initial_page
     command: list[str] = []
@@ -1080,7 +1081,29 @@ def _page_screen(
             continue
 
         if key in ("\x1b", "q", "Q"):
-            return None
+            if history_index == 0:
+                return None
+            child_index = history_index
+            history_index -= 1
+            page = history[history_index]
+            focused_link = history_return_focus[child_index]
+            scroll = 0
+            horizontal_scroll = 0
+            if focused_link is not None and focused_link < len(page.links):
+                link = page.links[focused_link]
+                scroll = min(link.line, max(0, len(page.lines) - page_height))
+                target = (
+                    f"{link.target}({link.section})"
+                    if link.kind == "man" and link.section
+                    else link.target
+                )
+                status = f"Returned to {target}."
+            else:
+                focused_link = None
+                status = f"Returned to {page.title}."
+            search_query = ""
+            search_matches = []
+            search_match = None
         if key in ("c", "C", ord("c"), ord("C"), getattr(curses, "KEY_F2", -1)):
             command_mode = True
             status = "Type a command, then press Enter to choose Execute or Cancel."
@@ -1188,7 +1211,8 @@ def _page_screen(
                     scroll = link.line - page_height + 1
                 status = f"{link.kind}: {link.target}"
         elif key in ("\n", "\r", "o") and focused_link is not None:
-            link = page.links[focused_link]
+            opened_from_link = focused_link
+            link = page.links[opened_from_link]
             if link.kind == "toc-toggle":
                 expanded_page = _page_document(
                     page.source_text,
@@ -1246,7 +1270,9 @@ def _page_screen(
             focused_link = None
             if linked_page is not None:
                 del history[history_index + 1 :]
+                del history_return_focus[history_index + 1 :]
                 history.append(linked_page)
+                history_return_focus.append(opened_from_link)
                 history_index += 1
                 scroll = 0
                 horizontal_scroll = 0
@@ -1257,10 +1283,23 @@ def _page_screen(
         elif key in ("[", "]"):
             target_index = history_index + (-1 if key == "[" else 1)
             if 0 <= target_index < len(history):
+                current_index = history_index
                 history_index = target_index
                 scroll = 0
                 horizontal_scroll = 0
                 focused_link = None
+                if target_index < current_index:
+                    focused_link = history_return_focus[current_index]
+                    if focused_link is not None and focused_link < len(
+                        history[history_index].links
+                    ):
+                        link = history[history_index].links[focused_link]
+                        scroll = min(
+                            link.line,
+                            max(0, len(history[history_index].lines) - page_height),
+                        )
+                    else:
+                        focused_link = None
                 search_query = ""
                 last_search = ""
                 search_matches = []
