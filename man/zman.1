@@ -1,4 +1,4 @@
-.TH ZMAN 1 "December 2026" "zman 0.1.34" "User Commands"
+.TH ZMAN 1 "December 2026" "zman 2.0.0" "User Commands"
 .SH NAME
 zman, man \- view manual pages with local viewer and optional zotman delegation
 .SH SYNOPSIS
@@ -106,10 +106,12 @@ the bottom of the screen. Press F1 while entering a command to open the
 command-creation tutorial directly.
 .PP
 Press / or ? to search forward or backward through the page, then n or N to
-move between matches. Press t to open the table of contents. Tab and Shift+Tab
-focus links; Enter or o opens a focused link. Links include manual-page
-references, URLs, email addresses, and existing local paths. Use [ and ] to
-move backward and forward through page history, or s to select a history entry.
+move between matches. The linked table of contents follows the NAME section.
+Press t to choose a section. Tab and Shift+Tab focus links, including the
+contents title; Enter or o opens a focused link. Section headings link back to
+the contents. Other links include manual-page references, URLs, email
+addresses, and existing local paths. Use [ and ] to move backward and forward
+through page history, or s to select a history entry.
 Press F1 for a two-part tutorial on page viewing and command creation; h opens
 the same tutorial.
 In plain mode, the rendered page is written to standard output instead.

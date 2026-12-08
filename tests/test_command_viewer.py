@@ -139,15 +139,22 @@ class CommandScreenTests(unittest.TestCase):
 
         attributes = screen.attribute_frames[0]
         self.assertEqual(
-            attributes[(4, 0)],
+            attributes[(0, 0)],
             (9 * 16) | curses.A_BOLD | curses.A_UNDERLINE,
         )
-        self.assertEqual(attributes[(5, 0)], (8 * 16) | curses.A_BOLD)
+        self.assertEqual(
+            attributes[(1, 0)],
+            (8 * 16) | curses.A_BOLD,
+        )
+        self.assertEqual(
+            attributes[(3, 0)],
+            (9 * 16) | curses.A_BOLD | curses.A_UNDERLINE,
+        )
+        self.assertEqual(attributes[(9, 0)], (10 * 16) | curses.A_BOLD)
         self.assertEqual(
             attributes[(7, 0)],
             (9 * 16) | curses.A_BOLD | curses.A_UNDERLINE,
         )
-        self.assertEqual(attributes[(9, 0)], (10 * 16) | curses.A_BOLD)
 
     def test_command_names_are_colorized_in_command_sections(self):
         screen = FakeScreen(["q"], height=13)
@@ -312,10 +319,11 @@ class CommandScreenTests(unittest.TestCase):
         )
 
     def test_f1_opens_two_step_viewer_and_command_tutorial(self):
-        screen = FakeScreen([265, "\n", 265, "q"])
+        screen = FakeScreen([265, 103, 103, 103, 103, "\n", 265, "q"])
         curses = SimpleNamespace(
             A_BOLD=1,
             A_REVERSE=2,
+            KEY_DOWN=103,
             KEY_BACKSPACE=100,
             KEY_DC=101,
             KEY_ENTER=266,
@@ -332,6 +340,13 @@ class CommandScreenTests(unittest.TestCase):
         )
         self.assertTrue(
             any(frame.get((0, 0)) == "Creating and running a command" for frame in screen.frames)
+        )
+        self.assertTrue(
+            any(
+                "section headings return to contents" in line
+                for frame in screen.frames
+                for (_row, _column), line in frame.items()
+            )
         )
 
     def test_f1_in_command_mode_opens_command_tutorial_and_preserves_input(self):
@@ -425,7 +440,8 @@ class PageNavigationTests(unittest.TestCase):
 
     def test_table_of_contents_headings_are_in_page_links(self):
         page = _page_document("NAME\nSee the DESCRIPTION.\nDESCRIPTION\n", "sample")
-        self.assertEqual(page.lines[0], "TABLE OF CONTENTS")
+        self.assertEqual(page.lines[0], "NAME")
+        self.assertEqual(page.lines[page.toc_line], "TABLE OF CONTENTS")
         self.assertIn(
             ("section", "DESCRIPTION"),
             [(link.kind, link.target) for link in page.links],
@@ -436,7 +452,7 @@ class PageNavigationTests(unittest.TestCase):
         )
 
     def test_section_heading_link_returns_to_table_of_contents(self):
-        screen = FakeScreen(["\t", "\n", "\t", "\t", "\t", "\n", "q"])
+        screen = FakeScreen(["\t", "\n", "\t", "\t", "\t", "\t", "\t", "\n", "q"])
         curses = SimpleNamespace(
             A_BOLD=1,
             A_REVERSE=2,
@@ -451,6 +467,27 @@ class PageNavigationTests(unittest.TestCase):
         self.assertTrue(
             any(
                 frame.get((6, 0), "").startswith("Table of contents")
+                for frame in screen.frames
+            )
+        )
+
+    def test_table_of_contents_title_is_reachable_with_tab(self):
+        screen = FakeScreen(["\t", "\t", "q"])
+        curses = SimpleNamespace(
+            A_BOLD=1,
+            A_REVERSE=2,
+            A_UNDERLINE=4,
+            error=RuntimeError,
+            curs_set=lambda _visibility: None,
+        )
+        page = _page_document("NAME\nsample\nOPTIONS\n--help\n", "sample")
+
+        _page_screen(screen, page, None, curses)
+
+        self.assertTrue(
+            any(
+                frame.get((page.toc_line, 0)) == "TABLE OF CONTENTS"
+                and frame.get((6, 0), "").startswith("toc: contents")
                 for frame in screen.frames
             )
         )

@@ -156,12 +156,12 @@ directly. Paths may be plain, gzip, bzip2, or xz-compressed pages. The
 selection and viewer also support page links with explicit `name(section)`
 references.
 
-The page viewer supports pager-style scrolling, a linked table of contents at
-the top of each page, navigation history, incremental in-page search, and
+The page viewer supports pager-style scrolling, a linked table of contents
+after the NAME section, navigation history, incremental in-page search, and
 keyboard-openable links to manual pages, URLs, email addresses, and existing
-local paths. Section headings link back to the table of contents. Press `h` in
-the viewer for its key reference; use Tab and Shift+Tab to focus links and Enter
-to open one.
+local paths. Tab and Shift+Tab focus the contents title and its section links;
+section headings link back to the contents. Press `h` in the viewer for its key
+reference, or `t` to choose a section.
 
 The interactive page viewer, page-selection screen, and command-entry screen
 require Python with the standard-library `curses` module. `--plain` and the

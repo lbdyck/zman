@@ -69,11 +69,51 @@ def _page_document(text: str, title: str) -> _Page:
         and line.strip() == line.strip().upper()
         and not _URL.match(line.strip())
     ]
+    name_section = next(
+        (line_number for heading, line_number in sections if heading == "NAME"),
+        None,
+    )
+    toc_insert_at = (
+        next(
+            (
+                line_number
+                for _heading, line_number in sections
+                if name_section is not None and line_number > name_section
+            ),
+            len(source_lines),
+        )
+        if name_section is not None
+        else 0
+    )
     toc_lines = ["TABLE OF CONTENTS", *(f"  {heading}" for heading, _ in sections), ""]
+    toc_leading_blank = bool(
+        sections and toc_insert_at and source_lines[toc_insert_at - 1].strip()
+    )
+    if toc_leading_blank:
+        toc_lines.insert(0, "")
+    toc_line = (
+        toc_insert_at + int(toc_leading_blank) if sections else None
+    )
     toc_offset = len(toc_lines) if sections else 0
-    lines = [*toc_lines, *source_lines] if sections else source_lines
+    lines = (
+        [
+            *source_lines[:toc_insert_at],
+            *toc_lines,
+            *source_lines[toc_insert_at:],
+        ]
+        if sections
+        else source_lines
+    )
+
+    def shift_line(line_number: int) -> int:
+        return (
+            line_number + toc_offset
+            if sections and line_number >= toc_insert_at
+            else line_number
+        )
+
     shifted_sections = [
-        (heading, line_number + toc_offset) for heading, line_number in sections
+        (heading, shift_line(line_number)) for heading, line_number in sections
     ]
     section_line_numbers = {line_number for _heading, line_number in sections}
     section_patterns = [
@@ -164,10 +204,20 @@ def _page_document(text: str, title: str) -> _Page:
                     (index, match.start("command"), match.end("command"))
                 )
     if sections:
-        for index, heading in enumerate(heading for heading, _line in sections):
+        assert toc_line is not None
+        links.append(
+            _PageLink(
+                toc_line,
+                0,
+                len("TABLE OF CONTENTS"),
+                "toc",
+                "contents",
+            )
+        )
+        for index, (heading, _line) in enumerate(sections):
             links.append(
                 _PageLink(
-                    index + 1,
+                    toc_line + index + 1,
                     2,
                     2 + len(heading),
                     "section",
@@ -187,9 +237,11 @@ def _page_document(text: str, title: str) -> _Page:
                 )
             )
     for line_number, line in enumerate(lines):
-        if line_number < toc_offset:
+        if toc_insert_at <= line_number < toc_insert_at + toc_offset:
             continue
-        source_line_number = line_number - toc_offset
+        source_line_number = line_number
+        if line_number >= toc_insert_at + toc_offset:
+            source_line_number -= toc_offset
         occupied: list[tuple[int, int]] = []
         candidates: list[_PageLink] = []
         for match in _MAN_REFERENCE.finditer(line):
@@ -266,13 +318,13 @@ def _page_document(text: str, title: str) -> _Page:
         lines,
         sorted(links, key=lambda link: (link.line, link.start, link.end)),
         shifted_sections,
-        frozenset(index + toc_offset for index in term_lines),
-        frozenset(index + toc_offset for index in name_lines),
-        frozenset(index + toc_offset for index in option_lines),
+        frozenset(shift_line(index) for index in term_lines),
+        frozenset(shift_line(index) for index in name_lines),
+        frozenset(shift_line(index) for index in option_lines),
         frozenset(
-            (line + toc_offset, start, end) for line, start, end in command_spans
+            (shift_line(line), start, end) for line, start, end in command_spans
         ),
-        0 if sections else None,
+        toc_line,
     )
 
 
@@ -361,8 +413,10 @@ def _show_tutorial(screen, curses, start_page: int = 0) -> None:
             "- g / G: jump to the top / bottom",
             "- Left/Right: scroll horizontally",
             "- / or ?: search; n / N: next / previous match",
-            "- Tab / Shift+Tab: focus links; Enter / o: open a link",
-            "- t: contents; s: history list; [ / ]: history back / forward",
+            "- The table of contents follows the NAME section.",
+            "- Tab / Shift+Tab: focus links, including the contents title.",
+            "- Enter / o: open links; section headings return to contents.",
+            "- t: choose a section; s: history; [ / ]: page history",
             "- q / Esc: close the page",
         ],
         [
