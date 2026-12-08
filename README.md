@@ -167,7 +167,9 @@ in-page search, and clickable links to manual pages, URLs, email addresses,
 and existing local paths. Use Tab and Shift+Tab to focus links. With a link
 focused, arrow keys move through links and scroll the selected link into view;
 press Enter to open it. Mouse clicks also open links when supported by the
-terminal. Use `--notoc` or `-ntc` to suppress the linked table of contents.
+terminal. Searching for a manual-page reference focuses its link so Enter opens
+it and arrow keys move to neighboring links. Use `--notoc` or `-ntc` to
+suppress the linked table of contents.
 Tab and Shift+Tab focus the contents toggle; press Enter to expand or collapse
 it. Section headings link back to the contents. Press `h` in the viewer for
 its key reference, or `t` to choose a section.

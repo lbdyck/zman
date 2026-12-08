@@ -671,6 +671,40 @@ class PageNavigationTests(unittest.TestCase):
         self.assertEqual(_next_match(matches, (0, 6), 1), (1, 7))
         self.assertEqual(_next_match(matches, (0, 6), -1), (1, 7))
 
+    def test_searching_for_manpage_reference_focuses_it_for_enter(self):
+        screen = FakeScreen(["/", *"git-add", "\n", "\n", "q"])
+        curses = SimpleNamespace(
+            A_BOLD=1,
+            A_REVERSE=2,
+            A_UNDERLINE=4,
+            KEY_BACKSPACE=100,
+            KEY_BTAB=101,
+            KEY_DC=102,
+            KEY_DOWN=103,
+            KEY_ENTER=104,
+            KEY_LEFT=108,
+            KEY_RIGHT=111,
+            KEY_UP=112,
+            error=RuntimeError,
+            curs_set=lambda _visibility: None,
+        )
+        requested = []
+
+        def load_page(name, section):
+            requested.append((name, section))
+            return "manual page contents", "git-add(1)"
+
+        page = _page_document(
+            "MAIN PORCELAIN COMMANDS\n"
+            "git-add(1)\n"
+            "Add file contents to the index.\n",
+            "git",
+        )
+
+        _page_screen(screen, page, load_page, curses)
+
+        self.assertEqual(requested, [("git-add", "1")])
+
     def test_table_of_contents_headings_are_in_page_links(self):
         page = _page_document(
             "NAME\nSee the DESCRIPTION.\nDESCRIPTION\n",

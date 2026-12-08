@@ -598,6 +598,25 @@ def _toc_link_indices(page: _Page) -> list[int]:
     ]
 
 
+def _link_matching_search(
+    page: _Page, match: Optional[tuple[int, int]], query: str
+) -> Optional[int]:
+    if match is None or not query:
+        return None
+    line_number, match_start = match
+    match_end = match_start + len(query)
+    return next(
+        (
+            index
+            for index, link in enumerate(page.links)
+            if link.line == line_number
+            and match_start < link.end
+            and link.start < match_end
+        ),
+        None,
+    )
+
+
 def _draw(
     screen,
     page: _Page,
@@ -940,11 +959,21 @@ def _page_screen(
             if key in ("\n", "\r", getattr(curses, "KEY_ENTER", -1)):
                 last_search = search_query
                 search_active = False
-                status = (
-                    f"Search: {last_search}"
-                    if search_match is not None
-                    else f"No match: {last_search}"
-                )
+                focused_link = _link_matching_search(page, search_match, search_query)
+                if focused_link is not None:
+                    link = page.links[focused_link]
+                    target = (
+                        f"{link.target}({link.section})"
+                        if link.kind == "man" and link.section
+                        else link.target
+                    )
+                    status = f"Selected {target}; press Enter to open."
+                else:
+                    status = (
+                        f"Search: {last_search}"
+                        if search_match is not None
+                        else f"No match: {last_search}"
+                    )
             elif key == "\x1b":
                 search_active = False
                 search_query = last_search
@@ -1073,8 +1102,18 @@ def _page_screen(
             search_match = _next_match(search_matches, search_match, direction)
             if search_match is not None:
                 search_query = last_search
+                focused_link = _link_matching_search(page, search_match, search_query)
                 scroll = min(search_match[0], max(0, len(page.lines) - page_height))
-                status = f"Search: {last_search}"
+                if focused_link is not None:
+                    link = page.links[focused_link]
+                    target = (
+                        f"{link.target}({link.section})"
+                        if link.kind == "man" and link.section
+                        else link.target
+                    )
+                    status = f"Selected {target}; press Enter to open."
+                else:
+                    status = f"Search: {last_search}"
         elif key in (
             getattr(curses, "KEY_UP", -1),
             getattr(curses, "KEY_DOWN", -1),
