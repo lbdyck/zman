@@ -526,6 +526,81 @@ class CommandScreenTests(unittest.TestCase):
 
 
 class PageNavigationTests(unittest.TestCase):
+    def test_arrow_keys_move_between_links_and_enter_opens_selected_link(self):
+        screen = FakeScreen(["\t", 103, "\n", "q"])
+        curses = SimpleNamespace(
+            A_BOLD=1,
+            A_REVERSE=2,
+            A_UNDERLINE=4,
+            KEY_BACKSPACE=100,
+            KEY_BTAB=101,
+            KEY_DC=102,
+            KEY_DOWN=103,
+            KEY_ENTER=104,
+            KEY_LEFT=108,
+            KEY_RIGHT=111,
+            KEY_UP=112,
+            error=RuntimeError,
+            curs_set=lambda _visibility: None,
+        )
+        requested = []
+
+        def load_page(name, section):
+            requested.append((name, section))
+            return "git-add(1)", "Opened Git add manual"
+
+        page = _page_document(
+            "Read printf(1).\nThen read git-add(1).\n",
+            "git",
+        )
+
+        _page_screen(screen, page, load_page, curses)
+
+        self.assertEqual(requested, [("git-add", "1")])
+
+    def test_clicking_git_command_reference_opens_its_manpage(self):
+        screen = FakeScreen([300, "q"])
+        curses = SimpleNamespace(
+            A_BOLD=1,
+            A_REVERSE=2,
+            A_UNDERLINE=4,
+            BUTTON1_CLICKED=4,
+            KEY_MOUSE=300,
+            error=RuntimeError,
+            mousemask=lambda _mask: None,
+            getmouse=lambda: (0, 0, 3, 0, 4),
+            curs_set=lambda _visibility: None,
+        )
+        requested = []
+
+        def load_page(name, section):
+            requested.append((name, section))
+            return "git-add(1)", "Opened Git add manual"
+
+        page = _page_document(
+            "MAIN PORCELAIN COMMANDS\n"
+            "git-add(1)\n"
+            "Add file contents to the index.\n",
+            "git",
+        )
+        self.assertIn(
+            ("man", "git-add", "1"),
+            [
+                (link.kind, link.target, link.section)
+                for link in page.links
+            ],
+        )
+
+        _page_screen(screen, page, load_page, curses)
+
+        self.assertEqual(requested, [("git-add", "1")])
+        self.assertTrue(
+            any(
+                frame.get((6, 0), "").startswith("Opened git-add(1)")
+                for frame in screen.frames
+            )
+        )
+
     def test_notoc_option_removes_table_of_contents(self):
         page = _page_document(
             "NAME\nsample\nDESCRIPTION\nA sample page.\n",

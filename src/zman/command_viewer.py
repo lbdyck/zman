@@ -485,7 +485,7 @@ def _show_tutorial(
                 if notoc
                 else [
                     "- The table of contents follows NAME and starts collapsed.",
-                    "- Tab / Shift+Tab: focus links; arrows move within the TOC.",
+                    "- Tab / Shift+Tab: focus links; arrows move among links or TOC entries.",
                     "- Enter / o: expand/collapse contents or open a focused link.",
                     "- Section headings return to contents.",
                 ]
@@ -846,6 +846,10 @@ def _page_screen(
     screen, initial_page: _Page, page_loader: Optional[PageLoader], curses
 ) -> Optional[list[str]]:
     screen.keypad(True)
+    try:
+        curses.mousemask(curses.BUTTON1_CLICKED)
+    except (AttributeError, curses.error):
+        pass
     attributes = {
         **_viewer_color_attributes(curses),
         "entry": curses.A_REVERSE | curses.A_BOLD,
@@ -904,6 +908,33 @@ def _page_screen(
             search_matches,
         )
         key = screen.get_wch()
+
+        if key == getattr(curses, "KEY_MOUSE", -1):
+            if search_active or command_mode or confirming:
+                continue
+            try:
+                _device, mouse_x, mouse_y, _z, button_state = curses.getmouse()
+            except curses.error:
+                continue
+            if not button_state & getattr(curses, "BUTTON1_CLICKED", 0):
+                continue
+            if not 0 <= mouse_y < page_height:
+                continue
+            line_number = scroll + mouse_y
+            column = mouse_x + horizontal_scroll
+            clicked_link = next(
+                (
+                    index
+                    for index, link in enumerate(page.links)
+                    if link.line == line_number
+                    and link.start <= column < link.end
+                ),
+                None,
+            )
+            if clicked_link is None:
+                continue
+            focused_link = clicked_link
+            key = "\n"
 
         if search_active:
             if key in ("\n", "\r", getattr(curses, "KEY_ENTER", -1)):
@@ -1049,9 +1080,14 @@ def _page_screen(
             getattr(curses, "KEY_DOWN", -1),
             getattr(curses, "KEY_LEFT", -1),
             getattr(curses, "KEY_RIGHT", -1),
-        ) and focused_link in _toc_link_indices(page):
+        ) and focused_link is not None:
             toc_indices = _toc_link_indices(page)
-            current_index = toc_indices.index(focused_link)
+            navigation_indices = (
+                toc_indices
+                if focused_link in toc_indices
+                else list(range(len(page.links)))
+            )
+            current_index = navigation_indices.index(focused_link)
             direction = (
                 -1
                 if key in (
@@ -1062,19 +1098,22 @@ def _page_screen(
             )
             next_index = min(
                 max(current_index + direction, 0),
-                len(toc_indices) - 1,
+                len(navigation_indices) - 1,
             )
-            focused_link = toc_indices[next_index]
+            focused_link = navigation_indices[next_index]
             link = page.links[focused_link]
             if link.line < scroll:
                 scroll = link.line
             elif link.line >= scroll + page_height:
                 scroll = link.line - page_height + 1
-            status = (
-                f"TOC: {link.target}"
-                if link.kind == "section"
-                else "TOC: expand/collapse"
-            )
+            if focused_link in toc_indices:
+                status = (
+                    f"TOC: {link.target}"
+                    if link.kind == "section"
+                    else "TOC: expand/collapse"
+                )
+            else:
+                status = f"{link.kind}: {link.target}"
         elif key in ("g", getattr(curses, "KEY_HOME", -1)):
             scroll = 0
         elif key in ("G", getattr(curses, "KEY_END", -1)):

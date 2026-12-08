@@ -163,12 +163,14 @@ references.
 
 The page viewer supports pager-style scrolling, a linked table of contents
 after the NAME section that starts collapsed, navigation history, incremental
-in-page search, and keyboard-openable links to manual pages, URLs, email
-addresses, and existing local paths. Use `--notoc` or `-ntc` to suppress the
-linked table of contents. Tab and Shift+Tab focus the contents
-toggle; press Enter to expand or collapse it. Section headings link back to the
-contents. Press `h` in the viewer for its key reference, or `t` to choose a
-section.
+in-page search, and clickable links to manual pages, URLs, email addresses,
+and existing local paths. Use Tab and Shift+Tab to focus links, arrow keys to
+move among focused links or table-of-contents entries, and Enter to open the
+focused link. Mouse clicks also open links when supported by the terminal. Use
+`--notoc` or `-ntc` to suppress the linked table of contents. Tab and
+Shift+Tab focus the contents toggle; press Enter to expand or collapse it.
+Section headings link back to the contents. Press `h` in the viewer for its key
+reference, or `t` to choose a section.
 
 The interactive page viewer, page-selection screen, and command-entry screen
 require Python with the standard-library `curses` module. `--plain` and the
