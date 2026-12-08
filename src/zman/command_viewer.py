@@ -48,6 +48,8 @@ _MAN_REFERENCE = re.compile(
 _URL = re.compile(r"https?://[^\s<>]+", re.IGNORECASE)
 _EMAIL = re.compile(r"(?<![\w.+-])[\w.+-]+@[\w.-]+\.[A-Za-z]{2,}")
 _LOCAL_PATH = re.compile(r"(?<!\w)(?:/|\./|\.\./|~/)[^\s,;<>]+")
+_TABLE_MARKER = re.compile(r"T[{}]")
+_STATUS_PLACEHOLDER = re.compile(r"\[\s*[A-Z]+\s*\]")
 PageLoader = Callable[[str, Optional[str]], Optional[tuple[str, str]]]
 
 
@@ -70,6 +72,8 @@ def _page_document(text: str, title: str, toc_expanded: bool = False) -> _Page:
         and line == line.lstrip()
         and line.strip() == line.strip().upper()
         and not _URL.match(line.strip())
+        and not _TABLE_MARKER.search(line)
+        and not _STATUS_PLACEHOLDER.fullmatch(line.strip())
     ]
     name_section = next(
         (line_number for heading, line_number in sections if heading == "NAME"),
@@ -305,7 +309,10 @@ def _page_document(text: str, title: str, toc_expanded: bool = False) -> _Page:
             links.append(link)
 
         for heading, _heading_line, pattern in section_patterns:
-            if source_line_number in section_line_numbers:
+            if (
+                source_line_number in section_line_numbers
+                or source_line_number in option_lines
+            ):
                 continue
             for match in pattern.finditer(line):
                 if any(

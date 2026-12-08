@@ -218,6 +218,52 @@ class CommandScreenTests(unittest.TestCase):
         self.assertIn("  --git-dir=<path>", lines.values())
         self.assertIn("    -B", lines.values())
 
+    def test_git_dir_option_color_is_not_overridden_by_git_section_link(self):
+        screen = FakeScreen(["q"])
+        curses = SimpleNamespace(
+            A_BOLD=1,
+            A_REVERSE=2,
+            A_UNDERLINE=4,
+            COLOR_BLACK=0,
+            COLOR_BLUE=4,
+            COLOR_CYAN=6,
+            COLOR_GREEN=2,
+            COLOR_PAIRS=64,
+            COLOR_YELLOW=3,
+            COLOR_WHITE=7,
+            KEY_BACKSPACE=100,
+            KEY_DC=101,
+            error=RuntimeError,
+            has_colors=lambda: True,
+            start_color=lambda: None,
+            init_pair=lambda *_args: None,
+            color_pair=lambda pair: pair * 16,
+            curs_set=lambda _visibility: None,
+        )
+        page = _page_document(
+            "OPTIONS\n"
+            "--git-dir=<path>\n"
+            "    Set the repository directory.\n"
+            "GIT\n"
+            "Git-specific documentation.\n",
+            "git",
+        )
+        option_line = page.lines.index("--git-dir=<path>")
+
+        _page_screen(screen, page, None, curses)
+
+        self.assertIn(option_line, page.option_lines)
+        self.assertFalse(
+            any(
+                link.kind == "section" and link.line == option_line
+                for link in page.links
+            )
+        )
+        self.assertEqual(
+            screen.attribute_frames[0][(option_line, 0)],
+            (10 * 16) | curses.A_BOLD,
+        )
+
     def test_python_environment_variables_are_not_section_headings(self):
         page = _page_document(
             "ENVIRONMENT VARIABLES\n"
@@ -455,6 +501,53 @@ class PageNavigationTests(unittest.TestCase):
         self.assertIn(
             ("toc", "contents"),
             [(link.kind, link.target) for link in page.links],
+        )
+
+    def test_git_status_table_rows_are_not_added_to_contents(self):
+        page = _page_document(
+            "NAME\n"
+            "git-status - show the working tree status\n"
+            "\n"
+            "SYNOPSIS\n"
+            "git status\n"
+            "\n"
+            "DESCRIPTION\n"
+            "Show the working tree status.\n"
+            "\n"
+            "OPTIONS\n"
+            "Options are accepted.\n"
+            "\n"
+            "OUTPUT\n"
+            "The status is displayed.\n"
+            "\n"
+            "SHORT FORMAT\n"
+            "T{ X\n"
+            "T} T{\n"
+            "[AMD]\n"
+            "T} T{\n"
+            "[ MTD]\n"
+            "T}\n",
+            "git-status",
+            toc_expanded=True,
+        )
+
+        self.assertEqual(
+            [heading for heading, _line in page.sections],
+            ["NAME", "SYNOPSIS", "DESCRIPTION", "OPTIONS", "OUTPUT", "SHORT FORMAT"],
+        )
+        toc_entries = page.lines[
+            page.toc_line + 1 : page.toc_line + 1 + len(page.sections)
+        ]
+        self.assertEqual(
+            toc_entries,
+            [
+                "  NAME",
+                "  SYNOPSIS",
+                "  DESCRIPTION",
+                "  OPTIONS",
+                "  OUTPUT",
+                "  SHORT FORMAT",
+            ],
         )
 
     def test_section_heading_link_returns_to_table_of_contents(self):
