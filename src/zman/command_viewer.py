@@ -36,6 +36,8 @@ class _Page:
     term_lines: frozenset[int]
     name_lines: frozenset[int]
     option_lines: frozenset[int]
+    command_spans: frozenset[tuple[int, int, int]]
+    toc_line: Optional[int]
 
 
 _MAN_REFERENCE = re.compile(
@@ -48,20 +50,30 @@ PageLoader = Callable[[str, Optional[str]], Optional[tuple[str, str]]]
 
 
 def _page_document(text: str, title: str) -> _Page:
-    lines = text.splitlines()
+    source_lines = text.splitlines()
     links: list[_PageLink] = []
     term_lines = frozenset(
         line_number
-        for line_number, line in enumerate(lines[:-1])
-        if line and not line.startswith(" ") and lines[line_number + 1].startswith("    ")
+        for line_number, line in enumerate(source_lines[:-1])
+        if line.strip()
+        and len(line) - len(line.lstrip())
+        < len(source_lines[line_number + 1])
+        - len(source_lines[line_number + 1].lstrip())
     )
     sections = [
         (line.strip(), index)
-        for index, line in enumerate(lines)
+        for index, line in enumerate(source_lines)
         if 2 <= len(line.strip()) <= 60
         and any(char.isalpha() for char in line)
+        and line == line.lstrip()
         and line.strip() == line.strip().upper()
         and not _URL.match(line.strip())
+    ]
+    toc_lines = ["TABLE OF CONTENTS", *(f"  {heading}" for heading, _ in sections), ""]
+    toc_offset = len(toc_lines) if sections else 0
+    lines = [*toc_lines, *source_lines] if sections else source_lines
+    shifted_sections = [
+        (heading, line_number + toc_offset) for heading, line_number in sections
     ]
     section_line_numbers = {line_number for _heading, line_number in sections}
     section_patterns = [
@@ -74,19 +86,24 @@ def _page_document(text: str, title: str) -> _Page:
     ]
     name_lines: set[int] = set()
     option_lines: set[int] = set()
+    command_spans: set[tuple[int, int, int]] = set()
     for section_index, (heading, start) in enumerate(sections):
         end = (
             sections[section_index + 1][1]
             if section_index + 1 < len(sections)
-            else len(lines)
+            else len(source_lines)
         )
         if heading == "NAME":
             content_start = next(
-                (index for index in range(start + 1, end) if lines[index].strip()),
+                (
+                    index
+                    for index in range(start + 1, end)
+                    if source_lines[index].strip()
+                ),
                 end,
             )
             for index in range(content_start, end):
-                if not lines[index].strip():
+                if not source_lines[index].strip():
                     break
                 name_lines.add(index)
         elif (
@@ -96,7 +113,83 @@ def _page_document(text: str, title: str) -> _Page:
             option_lines.update(
                 index for index in term_lines if start < index < end
             )
+            option_lines.update(
+                index
+                for index in range(start + 1, end)
+                if re.match(r"^\s*--?[A-Za-z0-9]", source_lines[index])
+            )
+        elif "COMMAND" in heading and "OPTION" not in heading:
+            for index in range(start + 1, end):
+                line = source_lines[index]
+                if index in term_lines:
+                    command_spans.add(
+                        (index, len(line) - len(line.lstrip()), len(line.rstrip()))
+                    )
+                    continue
+                match = re.match(
+                    r"^(?P<indent>\s*)(?P<command>[A-Za-z][\w.+-]*)"
+                    r"(?:\s+\(beta\))?(?=\s{2,}|$)",
+                    line,
+                    re.IGNORECASE,
+                )
+                if match and len(match.group("command")) < len(line.strip()):
+                    command_spans.add(
+                        (index, match.start("command"), match.end("command"))
+                    )
+    command_markers = [
+        index
+        for index, line in enumerate(source_lines)
+        if re.fullmatch(r"\s*COMMAND:\s*", line, re.IGNORECASE)
+    ]
+    for start in command_markers:
+        end = next(
+            (line_number for _heading, line_number in sections if line_number > start),
+            len(source_lines),
+        )
+        for index in range(start + 1, end):
+            line = source_lines[index]
+            if index in term_lines:
+                command_spans.add(
+                    (index, len(line) - len(line.lstrip()), len(line.rstrip()))
+                )
+                continue
+            match = re.match(
+                r"^(?P<indent>\s*)(?P<command>[A-Za-z][\w.+-]*)"
+                r"(?:\s+\(beta\))?(?=\s{2,}|$)",
+                line,
+                re.IGNORECASE,
+            )
+            if match and len(match.group("command")) < len(line.strip()):
+                command_spans.add(
+                    (index, match.start("command"), match.end("command"))
+                )
+    if sections:
+        for index, heading in enumerate(heading for heading, _line in sections):
+            links.append(
+                _PageLink(
+                    index + 1,
+                    2,
+                    2 + len(heading),
+                    "section",
+                    heading,
+                )
+            )
+        for heading, line_number in shifted_sections:
+            line = lines[line_number]
+            start = len(line) - len(line.lstrip())
+            links.append(
+                _PageLink(
+                    line_number,
+                    start,
+                    start + len(heading),
+                    "toc",
+                    "contents",
+                )
+            )
     for line_number, line in enumerate(lines):
+        if line_number < toc_offset:
+            continue
+        source_line_number = line_number - toc_offset
         occupied: list[tuple[int, int]] = []
         candidates: list[_PageLink] = []
         for match in _MAN_REFERENCE.finditer(line):
@@ -151,7 +244,7 @@ def _page_document(text: str, title: str) -> _Page:
             links.append(link)
 
         for heading, _heading_line, pattern in section_patterns:
-            if line_number in section_line_numbers:
+            if source_line_number in section_line_numbers:
                 continue
             for match in pattern.finditer(line):
                 if any(
@@ -171,11 +264,15 @@ def _page_document(text: str, title: str) -> _Page:
     return _Page(
         title,
         lines,
-        links,
-        sections,
-        term_lines,
-        frozenset(name_lines),
-        frozenset(option_lines),
+        sorted(links, key=lambda link: (link.line, link.start, link.end)),
+        shifted_sections,
+        frozenset(index + toc_offset for index in term_lines),
+        frozenset(index + toc_offset for index in name_lines),
+        frozenset(index + toc_offset for index in option_lines),
+        frozenset(
+            (line + toc_offset, start, end) for line, start, end in command_spans
+        ),
+        0 if sections else None,
     )
 
 
@@ -417,17 +514,17 @@ def _draw(
     max_scroll = max(0, len(page.lines) - page_height)
     scroll = min(max(scroll, 0), max_scroll)
     section_lines = {line_number for _heading, line_number in page.sections}
+    command_spans_by_line: dict[int, list[tuple[int, int]]] = {}
+    for line_number, start, end in page.command_spans:
+        command_spans_by_line.setdefault(line_number, []).append((start, end))
     for row, line_number in enumerate(
         range(scroll, min(len(page.lines), scroll + page_height))
     ):
         line = page.lines[line_number]
-        _write(
-            screen,
-            page_top + row,
-            0,
-            line[horizontal_scroll:],
-            width - 1,
-            (
+        if line_number == page.toc_line:
+            line_attribute = attributes["section"]
+        else:
+            line_attribute = (
                 attributes["section"]
                 if line_number in section_lines
                 else attributes["name"]
@@ -437,8 +534,27 @@ def _draw(
                 else attributes["term"]
                 if line_number in page.term_lines
                 else 0
-            ),
+            )
+        _write(
+            screen,
+            page_top + row,
+            0,
+            line[horizontal_scroll:],
+            width - 1,
+            line_attribute,
         )
+        for span_start, span_end in command_spans_by_line.get(line_number, ()):
+            start = max(span_start, horizontal_scroll)
+            end = min(span_end, horizontal_scroll + width - 1)
+            if start < end:
+                _write(
+                    screen,
+                    page_top + row,
+                    start - horizontal_scroll,
+                    line[start:end],
+                    end - start,
+                    attributes["command"],
+                )
         for match_line, match_start in search_matches:
             if match_line != line_number:
                 continue
@@ -465,6 +581,13 @@ def _draw(
                     if link_index == focused_link
                     else attributes["link"]
                 )
+                if link.kind == "toc":
+                    attribute |= line_attribute
+                if any(
+                    start < link.end and link.start < end
+                    for start, end in command_spans_by_line.get(line_number, ())
+                ):
+                    attribute |= attributes["command"]
                 _write(
                     screen,
                     page_top + row,
@@ -528,6 +651,7 @@ def _viewer_color_attributes(curses) -> dict[str, int]:
         "name": bold,
         "option": bold,
         "term": bold,
+        "command": bold,
     }
     try:
         if not curses.has_colors():
@@ -542,6 +666,7 @@ def _viewer_color_attributes(curses) -> dict[str, int]:
             "name": attributes["name"],
             "option": attributes["option"],
             "term": attributes["term"],
+            "command": attributes["command"],
         }
         if getattr(curses, "COLOR_PAIRS", 0) > 10:
             for pair, foreground in (
@@ -554,6 +679,7 @@ def _viewer_color_attributes(curses) -> dict[str, int]:
                 section=curses.color_pair(9) | attributes["section"],
                 name=curses.color_pair(8) | curses.A_BOLD,
                 option=curses.color_pair(10) | curses.A_BOLD,
+                command=curses.color_pair(8) | curses.A_BOLD,
             )
         return colored
     except (curses.error, AttributeError):
@@ -806,7 +932,12 @@ def _page_screen(
                 status = f"{link.kind}: {link.target}"
         elif key in ("\n", "\r", "o") and focused_link is not None:
             link = page.links[focused_link]
-            if link.kind == "section":
+            if link.kind == "toc":
+                scroll = page.toc_line if page.toc_line is not None else 0
+                horizontal_scroll = 0
+                status = "Table of contents"
+                linked_page = None
+            elif link.kind == "section":
                 section = next(
                     (
                         line_number

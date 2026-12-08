@@ -12,9 +12,9 @@ to delegate a request directly.
 The local renderer joins wrapped source lines into paragraphs, keeps inline
 formatting macros in the same paragraph, and wraps text to the terminal width.
 The interactive viewer colorizes the name and description, section headings,
-and options when the terminal supports colors, and retains text emphasis
-otherwise. Inline bold/italic styling is not fully reproduced. Use `--zotman`
-for the system's full man-page formatting.
+options, and command names when the terminal supports colors, and retains text
+emphasis otherwise. Inline bold/italic styling is not fully reproduced. Use
+`--zotman` for the system's full man-page formatting.
 
 ## Install without pip
 
@@ -156,11 +156,12 @@ directly. Paths may be plain, gzip, bzip2, or xz-compressed pages. The
 selection and viewer also support page links with explicit `name(section)`
 references.
 
-The page viewer supports pager-style scrolling, a table of contents, navigation
-history, incremental in-page search, and keyboard-openable links to manual
-pages, URLs, email addresses, and existing local paths. Press `h` in the viewer
-for its key reference; use Tab and Shift+Tab to focus links and Enter to open
-one.
+The page viewer supports pager-style scrolling, a linked table of contents at
+the top of each page, navigation history, incremental in-page search, and
+keyboard-openable links to manual pages, URLs, email addresses, and existing
+local paths. Section headings link back to the table of contents. Press `h` in
+the viewer for its key reference; use Tab and Shift+Tab to focus links and Enter
+to open one.
 
 The interactive page viewer, page-selection screen, and command-entry screen
 require Python with the standard-library `curses` module. `--plain` and the

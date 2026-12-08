@@ -12,8 +12,9 @@ from zman.command_viewer import (
 
 
 class FakeScreen:
-    def __init__(self, keys):
+    def __init__(self, keys, height=8):
         self.keys = iter(keys)
+        self.height = height
         self.frames = []
         self.attribute_frames = []
         self.current = {}
@@ -38,7 +39,7 @@ class FakeScreen:
         self.attribute_frames.append(dict(self.current_attributes))
 
     def getmaxyx(self):
-        return 8, 80
+        return self.height, 80
 
     def get_wch(self):
         return next(self.keys)
@@ -73,8 +74,10 @@ class CommandScreenTests(unittest.TestCase):
         _page_screen(screen, page, None, curses)
 
         attributes = screen.attribute_frames[0]
+        self.assertEqual(screen.frames[0][(0, 0)], "TABLE OF CONTENTS")
         self.assertEqual(attributes[(0, 0)], curses.A_BOLD | curses.A_UNDERLINE)
-        self.assertEqual(attributes[(2, 0)], curses.A_BOLD)
+        self.assertEqual(attributes[(3, 0)], curses.A_BOLD | curses.A_UNDERLINE)
+        self.assertEqual(attributes[(5, 0)], curses.A_BOLD)
 
     def test_footer_uses_colors_when_terminal_supports_them(self):
         screen = FakeScreen(["q"])
@@ -105,7 +108,7 @@ class CommandScreenTests(unittest.TestCase):
         self.assertEqual(line_attributes[(7, 0)], (7 * 16) | curses.A_BOLD)
 
     def test_name_sections_and_option_labels_use_distinct_colors(self):
-        screen = FakeScreen(["q"])
+        screen = FakeScreen(["q"], height=14)
         curses = SimpleNamespace(
             A_BOLD=1,
             A_REVERSE=2,
@@ -135,12 +138,93 @@ class CommandScreenTests(unittest.TestCase):
         _page_screen(screen, page, None, curses)
 
         attributes = screen.attribute_frames[0]
-        self.assertEqual(attributes[(1, 0)], (8 * 16) | curses.A_BOLD)
         self.assertEqual(
-            attributes[(3, 0)],
+            attributes[(4, 0)],
             (9 * 16) | curses.A_BOLD | curses.A_UNDERLINE,
         )
-        self.assertEqual(attributes[(5, 0)], (10 * 16) | curses.A_BOLD)
+        self.assertEqual(attributes[(5, 0)], (8 * 16) | curses.A_BOLD)
+        self.assertEqual(
+            attributes[(7, 0)],
+            (9 * 16) | curses.A_BOLD | curses.A_UNDERLINE,
+        )
+        self.assertEqual(attributes[(9, 0)], (10 * 16) | curses.A_BOLD)
+
+    def test_command_names_are_colorized_in_command_sections(self):
+        screen = FakeScreen(["q"], height=13)
+        curses = SimpleNamespace(
+            A_BOLD=1,
+            A_REVERSE=2,
+            A_UNDERLINE=4,
+            COLOR_BLACK=0,
+            COLOR_BLUE=4,
+            COLOR_CYAN=6,
+            COLOR_GREEN=2,
+            COLOR_PAIRS=64,
+            COLOR_YELLOW=3,
+            COLOR_WHITE=7,
+            KEY_BACKSPACE=100,
+            KEY_DC=101,
+            error=RuntimeError,
+            has_colors=lambda: True,
+            start_color=lambda: None,
+            init_pair=lambda *_args: None,
+            color_pair=lambda pair: pair * 16,
+            curs_set=lambda _visibility: None,
+        )
+        page = _page_document(
+            "MAIN PORCELAIN COMMANDS\n"
+            "git-add(1)\n"
+            "    Add file contents to the index.\n"
+            "\n"
+            "COMMAND:\n"
+            "    alt  manage alternate versions\n"
+            "    audit  (beta) report known issues\n",
+            "zopen",
+        )
+
+        _page_screen(screen, page, None, curses)
+
+        attributes = screen.attribute_frames[0]
+        self.assertIn((5, 0, 10), page.command_spans)
+        self.assertEqual(
+            attributes[(5, 0)],
+            (8 * 16) | curses.A_BOLD | curses.A_UNDERLINE,
+        )
+        self.assertEqual(attributes[(9, 4)], (8 * 16) | curses.A_BOLD)
+        self.assertEqual(attributes[(10, 4)], (8 * 16) | curses.A_BOLD)
+        self.assertIn((9, 4, 7), page.command_spans)
+
+    def test_git_and_python_command_line_options_are_option_labels(self):
+        page = _page_document(
+            "OPTIONS\n"
+            "  --git-dir=<path>\n"
+            "      Set the repository directory.\n"
+            "COMMAND LINE OPTIONS\n"
+            "    -B\n"
+            "        Do not write .pyc files.\n",
+            "sample",
+        )
+        lines = {index: page.lines[index] for index in page.option_lines}
+
+        self.assertIn("  --git-dir=<path>", lines.values())
+        self.assertIn("    -B", lines.values())
+
+    def test_python_environment_variables_are_not_section_headings(self):
+        page = _page_document(
+            "ENVIRONMENT VARIABLES\n"
+            "    PYTHONHOME\n"
+            "        Change the location of the standard libraries.\n"
+            "    PYTHONSAFEPATH\n"
+            "        Do not prepend a potentially unsafe path.\n",
+            "python",
+        )
+
+        self.assertEqual(
+            [heading for heading, _line in page.sections],
+            ["ENVIRONMENT VARIABLES"],
+        )
+        self.assertIn("    PYTHONHOME", page.lines)
+        self.assertIn("    PYTHONSAFEPATH", page.lines)
 
     def test_command_field_stays_visible_while_page_scrolls(self):
         keys = [ord("c"), "e", "c", "h", "o", 103, "\n", "\n"]
@@ -341,16 +425,45 @@ class PageNavigationTests(unittest.TestCase):
 
     def test_table_of_contents_headings_are_in_page_links(self):
         page = _page_document("NAME\nSee the DESCRIPTION.\nDESCRIPTION\n", "sample")
+        self.assertEqual(page.lines[0], "TABLE OF CONTENTS")
         self.assertIn(
             ("section", "DESCRIPTION"),
             [(link.kind, link.target) for link in page.links],
         )
+        self.assertIn(
+            ("toc", "contents"),
+            [(link.kind, link.target) for link in page.links],
+        )
+
+    def test_section_heading_link_returns_to_table_of_contents(self):
+        screen = FakeScreen(["\t", "\n", "\t", "\t", "\t", "\n", "q"])
+        curses = SimpleNamespace(
+            A_BOLD=1,
+            A_REVERSE=2,
+            A_UNDERLINE=4,
+            error=RuntimeError,
+            curs_set=lambda _visibility: None,
+        )
+        page = _page_document("NAME\nsample\nOPTIONS\n--help\n", "sample")
+
+        _page_screen(screen, page, None, curses)
+
+        self.assertTrue(
+            any(
+                frame.get((6, 0), "").startswith("Table of contents")
+                for frame in screen.frames
+            )
+        )
 
     def test_section_heading_is_not_overridden_by_overlapping_heading_link(self):
         page = _page_document("PROTOCOLS\nFTP(S)\nFTP\n", "curl(1)")
+        heading_line = next(line for heading, line in page.sections if heading == "FTP(S)")
 
         self.assertFalse(
-            any(link.kind == "section" and link.line == 1 for link in page.links)
+            any(
+                link.kind == "section" and link.line == heading_line
+                for link in page.links
+            )
         )
 
     def test_http_protocol_heading_is_not_confused_with_a_url(self):
