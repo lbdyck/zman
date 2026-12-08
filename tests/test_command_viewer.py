@@ -247,7 +247,11 @@ class CommandScreenTests(unittest.TestCase):
             "--author\n"
             "    with -l, print the author of each file\n"
             "-b, --escape\n"
-            "    print C-style escapes\n",
+            "    print C-style escapes\n"
+            "-C\n"
+            "    list entries by columns\n"
+            "-f\n"
+            "    do not sort, enable -aU\n",
             "ls",
         )
 
@@ -256,6 +260,8 @@ class CommandScreenTests(unittest.TestCase):
             "-A, --almost-all",
             "--author",
             "-b, --escape",
+            "-C",
+            "-f",
         ):
             self.assertIn(page.lines.index(option_line), page.option_lines)
 
@@ -668,6 +674,37 @@ class PageNavigationTests(unittest.TestCase):
                 for frame in screen.frames
             )
             >= 2
+        )
+
+    def test_arrow_keys_move_through_expanded_table_of_contents(self):
+        screen = FakeScreen(["\t", "\n", "\t", 103, 103, "\n", "q"])
+        curses = SimpleNamespace(
+            A_BOLD=1,
+            A_REVERSE=2,
+            A_UNDERLINE=4,
+            KEY_BACKSPACE=100,
+            KEY_BTAB=101,
+            KEY_DC=102,
+            KEY_DOWN=103,
+            KEY_ENTER=104,
+            KEY_LEFT=108,
+            KEY_RIGHT=111,
+            KEY_UP=112,
+            error=RuntimeError,
+            curs_set=lambda _visibility: None,
+        )
+        page = _page_document(
+            "OPTIONS\n--help\nDESCRIPTION\nA sample page.\n",
+            "sample",
+        )
+
+        _page_screen(screen, page, None, curses)
+
+        self.assertTrue(
+            any(
+                frame.get((6, 0), "").startswith("Section: DESCRIPTION")
+                for frame in screen.frames
+            )
         )
 
     def test_section_heading_is_not_overridden_by_overlapping_heading_link(self):

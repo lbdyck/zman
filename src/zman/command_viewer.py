@@ -46,6 +46,11 @@ class _Page:
 _MAN_REFERENCE = re.compile(
     r"(?<![\w./-])(?P<name>[A-Za-z0-9_+.-]+)\s*\((?P<section>[0-9][A-Za-z0-9]*)\)"
 )
+_OPTION_LABEL = re.compile(
+    r"^\s*-{1,2}[A-Za-z0-9][A-Za-z0-9-]*(?:\[[^\]\s]+\]|=[A-Za-z0-9_<>.-]+)?"
+    r"(?:\s*,\s*-{1,2}[A-Za-z0-9][A-Za-z0-9-]*"
+    r"(?:\[[^\]\s]+\]|=[A-Za-z0-9_<>.-]+)?)*\s*$"
+)
 _URL = re.compile(r"https?://[^\s<>]+", re.IGNORECASE)
 _EMAIL = re.compile(r"(?<![\w.+-])[\w.+-]+@[\w.-]+\.[A-Za-z]{2,}")
 _LOCAL_PATH = re.compile(r"(?<!\w)(?:/|\./|\.\./|~/)[^\s,;<>]+")
@@ -210,6 +215,11 @@ def _page_document(
         index
         for index in term_lines
         if re.match(r"^-{1,2}[A-Za-z0-9]", source_lines[index].strip())
+    )
+    option_lines.update(
+        index
+        for index, line in enumerate(source_lines)
+        if _OPTION_LABEL.fullmatch(line)
     )
     command_markers = [
         index
@@ -475,7 +485,7 @@ def _show_tutorial(
                 if notoc
                 else [
                     "- The table of contents follows NAME and starts collapsed.",
-                    "- Tab / Shift+Tab: focus links and the contents toggle.",
+                    "- Tab / Shift+Tab: focus links; arrows move within the TOC.",
                     "- Enter / o: expand/collapse contents or open a focused link.",
                     "- Section headings return to contents.",
                 ]
@@ -570,6 +580,22 @@ def _open_link(
     if not opened:
         return None, f"No handler available for {link.target}"
     return None, f"Opened {link.target}"
+
+
+def _toc_link_indices(page: _Page) -> list[int]:
+    if page.toc_line is None:
+        return []
+    toc_end = page.toc_line + len(page.sections)
+    return [
+        index
+        for index, link in enumerate(page.links)
+        if link.kind == "toc-toggle"
+        or (
+            page.toc_expanded
+            and link.kind == "section"
+            and page.toc_line < link.line <= toc_end
+        )
+    ]
 
 
 def _draw(
@@ -1018,6 +1044,37 @@ def _page_screen(
                 search_query = last_search
                 scroll = min(search_match[0], max(0, len(page.lines) - page_height))
                 status = f"Search: {last_search}"
+        elif key in (
+            getattr(curses, "KEY_UP", -1),
+            getattr(curses, "KEY_DOWN", -1),
+            getattr(curses, "KEY_LEFT", -1),
+            getattr(curses, "KEY_RIGHT", -1),
+        ) and focused_link in _toc_link_indices(page):
+            toc_indices = _toc_link_indices(page)
+            current_index = toc_indices.index(focused_link)
+            direction = (
+                -1
+                if key in (
+                    getattr(curses, "KEY_UP", -1),
+                    getattr(curses, "KEY_LEFT", -1),
+                )
+                else 1
+            )
+            next_index = min(
+                max(current_index + direction, 0),
+                len(toc_indices) - 1,
+            )
+            focused_link = toc_indices[next_index]
+            link = page.links[focused_link]
+            if link.line < scroll:
+                scroll = link.line
+            elif link.line >= scroll + page_height:
+                scroll = link.line - page_height + 1
+            status = (
+                f"TOC: {link.target}"
+                if link.kind == "section"
+                else "TOC: expand/collapse"
+            )
         elif key in ("g", getattr(curses, "KEY_HOME", -1)):
             scroll = 0
         elif key in ("G", getattr(curses, "KEY_END", -1)):
@@ -1068,12 +1125,20 @@ def _page_screen(
                 history[history_index] = expanded_page
                 scroll = expanded_page.toc_line or 0
                 horizontal_scroll = 0
-                focused_link = None
+                toc_indices = _toc_link_indices(expanded_page)
+                focused_link = next(
+                    (
+                        index
+                        for index in toc_indices
+                        if expanded_page.links[index].kind == "section"
+                    ),
+                    toc_indices[0] if toc_indices else None,
+                )
                 search_query = ""
                 search_matches = _search_matches(expanded_page.lines, last_search)
                 search_match = None
                 status = (
-                    "Table of contents expanded."
+                    "Table of contents expanded. Use arrows to move; Enter selects."
                     if expanded_page.toc_expanded
                     else "Table of contents collapsed."
                 )
