@@ -57,8 +57,12 @@ def _man_directories(env: dict[str, str]) -> list[Path]:
             expanded_roots.append(root.replace("%L", "C"))
     roots = expanded_roots
     roots.extend(_DEFAULT_MANPATH)
-    prefix = Path(__file__).resolve().parents[3]
-    installed_roots = (prefix / "share" / "man", prefix.parent / "share" / "man")
+    parents = Path(__file__).resolve().parents
+    installed_roots = (
+        (parents[3] / "share" / "man", parents[3].parent / "share" / "man")
+        if len(parents) > 3
+        else ()
+    )
     roots = list(
         dict.fromkeys(
             [str(path) for path in installed_roots if path.is_dir()] + roots
@@ -161,8 +165,7 @@ def find_page(name: str, section: Optional[str], env: Mapping[str, str]) -> Opti
         direct_path.is_absolute()
         or "/" in name
         or "\\" in name
-        or name.startswith("~")
-        or bool(direct_path.suffix)
+        or name.startswith(("~", "."))
     )
     if explicit_path and direct_path.is_file():
         return direct_path
@@ -429,22 +432,42 @@ def _select_from_index(
             return result
 
 
+def _load_and_render_page(
+    name: str, section: Optional[str], env: Mapping[str, str]
+) -> tuple[Optional[str], str]:
+    page_path = find_page(name, section, env)
+    if page_path is not None:
+        try:
+            return render_page(read_page(page_path)), str(page_path)
+        except UnsupportedPage as exc:
+            fallback_text = _read_page_with_zotman(name, section, env)
+            if fallback_text is None:
+                raise
+            print(
+                f"zman: {page_path} uses unsupported syntax ({exc}); using zotman",
+                file=sys.stderr,
+            )
+            return render_page(fallback_text), f"zotman output for {name}"
+
+    page_text = _read_page_with_zotman(name, section, env)
+    if page_text is None:
+        return None, f"zotman output for {name}"
+    return render_page(page_text), f"zotman output for {name}"
+
+
 def _load_linked_page(
     name: str, section: Optional[str]
 ) -> Optional[tuple[str, str]]:
-    page_path = find_page(name, section, os.environ)
     try:
-        page_text = (
-            read_page(page_path)
-            if page_path is not None
-            else _read_page_with_zotman(name, section, os.environ)
-        )
-        if page_text is None:
-            return None
-        rendered = render_page(page_text)
+        rendered, _source = _load_and_render_page(name, section, os.environ)
     except (OSError, UnsupportedPage) as exc:
-        source = page_path if page_path is not None else f"zotman output for {name}"
-        raise CommandViewerError(f"cannot process linked page {source}: {exc}") from exc
+        page_path = find_page(name, section, os.environ)
+        source = str(page_path) if page_path is not None else f"zotman output for {name}"
+        raise CommandViewerError(
+            f"cannot process linked page {source}: {exc}"
+        ) from exc
+    if rendered is None:
+        return None
     title = f"{name}({section})" if section else name
     return title, rendered
 
@@ -460,22 +483,17 @@ def _open_page(
         return 2
 
     page_name, section = request
-    page_path = find_page(page_name, section, os.environ)
     try:
-        page_text = (
-            read_page(page_path)
-            if page_path is not None
-            else _read_page_with_zotman(page_name, section, os.environ)
-        )
-        if page_text is None:
+        rendered, _source = _load_and_render_page(page_name, section, os.environ)
+        if rendered is None:
             print(
                 f"zman: manual page not found locally or through zotman: {page_name}",
                 file=sys.stderr,
             )
             return 1
-        rendered = render_page(page_text)
     except (OSError, UnsupportedPage) as exc:
-        source = page_path if page_path is not None else f"zotman output for {page_name}"
+        page_path = find_page(page_name, section, os.environ)
+        source = str(page_path) if page_path is not None else f"zotman output for {page_name}"
         print(f"zman: cannot process {source}: {exc}", file=sys.stderr)
         return 1
 

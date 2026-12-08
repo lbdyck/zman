@@ -5,7 +5,13 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from zman.renderer import UnsupportedPage, _inline, read_page, render_page
+from zman.renderer import (
+    UnsupportedPage,
+    _decode_page,
+    _inline,
+    read_page,
+    render_page,
+)
 
 
 class RenderPageTests(unittest.TestCase):
@@ -309,6 +315,31 @@ ll.
 
     def test_normalizes_ebcdic_next_line_character(self):
         self.assertEqual(render_page("first\x85second"), "first\nsecond\n")
+
+    def test_decodes_cp1047_page_with_no_ascii_newlines(self):
+        page = ".TH SAMPLE 1\n.SH NAME\nsample - example\n"
+        decoded = _decode_page(page.encode("cp1047"))
+
+        self.assertIn(".TH SAMPLE 1", decoded)
+        self.assertIn("SAMPLE", decoded)
+        self.assertIn("sample - example", decoded)
+
+    def test_renders_nofill_example_blocks_without_wrapping(self):
+        page = """.TH SAMPLE 1
+.SH NAME
+sample - example
+.nf
+  first   spaced line
+second line
+.fi
+normal wrapped text
+"""
+
+        rendered = render_page(page)
+
+        self.assertIn("  first   spaced line", rendered)
+        self.assertIn("second line", rendered)
+        self.assertIn("normal wrapped text", rendered)
 
     def test_reads_gzip_page(self):
         with tempfile.TemporaryDirectory() as temporary_directory:

@@ -94,6 +94,19 @@ class FindPageTests(unittest.TestCase):
             finally:
                 os.chdir(original_directory)
 
+    def test_dot_prefixed_explicit_page_path_is_resolved(self):
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            root = Path(temporary_directory)
+            page = root / ".profile.1"
+            page.write_text(".TH PROFILE 1\n", encoding="utf-8")
+            original_directory = Path.cwd()
+
+            try:
+                os.chdir(root)
+                self.assertEqual(find_page(".profile.1", None, {}), Path(".profile.1"))
+            finally:
+                os.chdir(original_directory)
+
     def test_finds_installed_and_sibling_manpages_without_manpath(self):
         with tempfile.TemporaryDirectory() as temporary_directory:
             prefix = Path(temporary_directory) / "zopen" / "usr" / "local"
@@ -284,7 +297,7 @@ class CliTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(result.stdout.strip(), f"zman {__version__}")
 
-    def test_unsupported_page_does_not_fall_back_to_zotman(self):
+    def test_unsupported_page_falls_back_to_zotman(self):
         with tempfile.TemporaryDirectory() as temporary_directory:
             man1 = Path(temporary_directory) / "man1"
             man1.mkdir()
@@ -293,12 +306,15 @@ class CliTests(unittest.TestCase):
             )
             stderr = io.StringIO()
             with patch.dict(os.environ, {"MANPATH": temporary_directory}):
-                with patch("zman.zmanp._read_page_with_zotman") as fallback:
+                with patch(
+                    "zman.zmanp._read_page_with_zotman",
+                    return_value="SAMPLE - a sample page\n",
+                ) as fallback:
                     with contextlib.redirect_stderr(stderr):
                         result = main(["sample"])
             self.assertEqual(result, 1)
-            self.assertIn("cannot process", stderr.getvalue())
-            fallback.assert_not_called()
+            self.assertIn("uses unsupported syntax", stderr.getvalue())
+            fallback.assert_called_once_with("sample", None, os.environ)
 
     def test_missing_page_falls_back_to_zotman_output(self):
         output = "git-diff - Show changes between commits\n"
@@ -326,6 +342,22 @@ class CliTests(unittest.TestCase):
         self.assertEqual(status, 1)
         self.assertIn("zotman was not found on PATH", stderr.getvalue())
         self.assertIn("manual page not found locally or through zotman", stderr.getvalue())
+
+    def test_read_error_reports_the_local_page_source(self):
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            man1 = Path(temporary_directory) / "man1"
+            man1.mkdir()
+            page = man1 / "sample.1.gz"
+            page.write_bytes(b"not a gzip stream")
+            stderr = io.StringIO()
+
+            with patch.dict(os.environ, {"MANPATH": temporary_directory}):
+                with contextlib.redirect_stderr(stderr):
+                    status = main(["--plain", "sample"])
+
+        self.assertEqual(status, 1)
+        self.assertIn("cannot process", stderr.getvalue())
+        self.assertIn(str(page), stderr.getvalue())
 
     def test_zotman_option_explicitly_delegates_request(self):
         with patch("zman.zmanp.shutil.which", return_value="/tools/zotman"):
@@ -459,7 +491,7 @@ class CliTests(unittest.TestCase):
         self.assertIn("missing - Example page", view.call_args.args[0])
         self.assertEqual(run.call_args.args[0], ["/tools/zotman", "missing"])
 
-    def test_view_option_does_not_fall_back_for_unsupported_page(self):
+    def test_view_option_falls_back_for_unsupported_page(self):
         with tempfile.TemporaryDirectory() as temporary_directory:
             man1 = Path(temporary_directory) / "man1"
             man1.mkdir()
@@ -468,13 +500,16 @@ class CliTests(unittest.TestCase):
             )
             stderr = io.StringIO()
             with patch.dict(os.environ, {"MANPATH": temporary_directory}):
-                with patch("zman.zmanp._read_page_with_zotman") as fallback:
+                with patch(
+                    "zman.zmanp._read_page_with_zotman",
+                    return_value="SAMPLE - a sample page\n",
+                ) as fallback:
                     with contextlib.redirect_stderr(stderr):
                         result = main(["-v", "sample"])
 
         self.assertEqual(result, 1)
-        self.assertIn("cannot process", stderr.getvalue())
-        fallback.assert_not_called()
+        self.assertIn("uses unsupported syntax", stderr.getvalue())
+        fallback.assert_called_once_with("sample", None, os.environ)
 
     def test_viewer_runs_only_the_selected_command(self):
         with tempfile.TemporaryDirectory() as temporary_directory:

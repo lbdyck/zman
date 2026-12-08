@@ -147,7 +147,10 @@ def _page_document(
         (
             heading,
             line_number,
-            re.compile(rf"(?<!\w){re.escape(heading)}(?!\w)", re.IGNORECASE),
+            re.compile(
+                rf"(?<!\w){re.escape(heading)}(?!\w)",
+                re.IGNORECASE,
+            ),
         )
         for heading, line_number in sections
     ]
@@ -622,6 +625,12 @@ def _draw(
     command_spans_by_line: dict[int, list[tuple[int, int]]] = {}
     for line_number, start, end in page.command_spans:
         command_spans_by_line.setdefault(line_number, []).append((start, end))
+    search_matches_by_line: dict[int, list[int]] = {}
+    for match_line, match_start in search_matches:
+        search_matches_by_line.setdefault(match_line, []).append(match_start)
+    links_by_line: dict[int, list[tuple[int, _PageLink]]] = {}
+    for link_index, link in enumerate(page.links):
+        links_by_line.setdefault(link.line, []).append((link_index, link))
     for row, line_number in enumerate(
         range(scroll, min(len(page.lines), scroll + page_height))
     ):
@@ -660,9 +669,7 @@ def _draw(
                     end - start,
                     attributes["command"],
                 )
-        for match_line, match_start in search_matches:
-            if match_line != line_number:
-                continue
+        for match_start in search_matches_by_line.get(line_number, ()):
             match_end = match_start + len(search_query)
             start = max(match_start, horizontal_scroll)
             end = min(match_end, horizontal_scroll + width - 1)
@@ -675,9 +682,7 @@ def _draw(
                     end - start,
                     attributes["search"],
                 )
-        for link_index, link in enumerate(page.links):
-            if link.line != line_number:
-                continue
+        for link_index, link in links_by_line.get(line_number, ()):
             start = max(link.start, horizontal_scroll)
             end = min(link.end, horizontal_scroll + width - 1)
             if start < end:
@@ -762,6 +767,11 @@ def _viewer_color_attributes(curses) -> dict[str, int]:
         if not curses.has_colors():
             return attributes
         curses.start_color()
+        try:
+            curses.use_default_colors()
+            background = -1
+        except (AttributeError, curses.error):
+            background = curses.COLOR_BLACK
         curses.init_pair(6, curses.COLOR_WHITE, curses.COLOR_BLUE)
         curses.init_pair(7, curses.COLOR_BLACK, curses.COLOR_CYAN)
         colored = {
@@ -779,7 +789,7 @@ def _viewer_color_attributes(curses) -> dict[str, int]:
                 (9, curses.COLOR_CYAN),
                 (10, curses.COLOR_YELLOW),
             ):
-                curses.init_pair(pair, foreground, curses.COLOR_BLACK)
+                curses.init_pair(pair, foreground, background)
             colored.update(
                 section=curses.color_pair(9) | attributes["section"],
                 name=curses.color_pair(8) | curses.A_BOLD,
@@ -949,10 +959,6 @@ def _page_screen(
                 cursor = max(0, cursor - 1)
             elif key == getattr(curses, "KEY_RIGHT", -1):
                 cursor = min(len(command), cursor + 1)
-            elif key == "<":
-                horizontal_scroll = max(0, horizontal_scroll - 8)
-            elif key == ">":
-                horizontal_scroll += 8
             elif key == getattr(curses, "KEY_HOME", -1):
                 cursor = 0
             elif key == getattr(curses, "KEY_END", -1):

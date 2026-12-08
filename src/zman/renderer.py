@@ -93,12 +93,29 @@ def _strip_roff_control_escapes(text: str) -> str:
 def _decode_page(data: bytes) -> str:
     import locale
 
-    encodings = [locale.getpreferredencoding(False), "utf-8", "cp1047", "latin-1"]
+    if b"\x15" in data and b"\x0a" not in data:
+        encodings = ["cp1047", locale.getpreferredencoding(False), "utf-8", "latin-1"]
+    else:
+        encodings = ["utf-8", locale.getpreferredencoding(False), "cp1047", "latin-1"]
+
+    decoded: list[tuple[int, str]] = []
     for encoding in dict.fromkeys(encodings):
         try:
-            return data.decode(encoding)
+            text = data.decode(encoding)
         except (LookupError, UnicodeDecodeError):
             continue
+        printable = sum(
+            char.isprintable() or char in "\r\n\t"
+            for char in text
+        )
+        score = printable * 10 // max(1, len(text))
+        if re.search(r"(?m)^\.(TH|SH|SS|B|PP|nf|fi|EX|EE)\b", text):
+            score += 20
+        if encoding == "cp1047" and b"\x15" in data and b"\x0a" not in data:
+            score += 40
+        decoded.append((score, text))
+    if decoded:
+        return max(decoded, key=lambda item: item[0])[1]
     return data.decode("utf-8", errors="replace")
 
 
@@ -517,6 +534,7 @@ def render_page(text: str) -> str:
     previous_condition: Optional[bool] = None
     skipping_definition = False
     in_verbatim = False
+    in_nofill = False
     conditional_blocks: list[bool] = []
     for line in lines:
         if skipping_definition:
@@ -595,7 +613,15 @@ def render_page(text: str) -> str:
                 continue
             if macro in {"pc", "PD", "rm", "rr", "nr", "tr", "it", "ps"}:
                 continue
-            if macro in {"TH", "nf", "fi", "EX", "EE"}:
+            if macro == "TH":
+                continue
+            if macro in {"nf", "EX"}:
+                flush_paragraph()
+                in_nofill = True
+                continue
+            if macro in {"fi", "EE"}:
+                flush_paragraph()
+                in_nofill = False
                 continue
             if macro == "Vb":
                 flush_paragraph()
@@ -674,6 +700,10 @@ def render_page(text: str) -> str:
         if not all(conditional_blocks):
             continue
         value = _inline(line, strings)
+        if in_nofill:
+            prefix = " " * (tag_indent if tag_indent is not None else indent * 4)
+            output.append(f"{prefix}{value}" if value else "")
+            continue
         if value:
             if re.search(r"\s{2,}", value):
                 flush_paragraph()
