@@ -1,4 +1,4 @@
-.TH ZMAN 1 "December 2026" "zman 2.0.12" "User Commands"
+.TH ZMAN 1 "December 2026" "zman 2.1.0" "User Commands"
 .SH NAME
 zman, man \- view manual pages with local viewer and optional zotman delegation
 .SH SYNOPSIS
@@ -47,7 +47,9 @@ resolved, zman retrieves formatted page output from zotman and displays it in
 the local viewer. Use
 .B \-\-zotman
 to pass a request directly to zotman.
-In 3270/dumb terminals and local z/OS sessions without an SSH terminal,
+In 3270/dumb terminals, local z/OS sessions without an SSH terminal, and
+whenever standard input or output is not a terminal (for example
+.BR "man page | less" ),
 page requests are printed as plain text and page searches list matches
 without opening a curses screen.
 .SH OPTIONS
@@ -65,8 +67,9 @@ Print a rendered manual page directly without opening the interactive viewer.
 With
 .BR \-k " or " \-kw ,
 print matching page names and descriptions instead of opening the selection
-screen. This mode is selected automatically on 3270/dumb terminals and local
-z/OS sessions without an SSH terminal.
+screen. This mode is selected automatically on 3270/dumb terminals, local
+z/OS sessions without an SSH terminal, and when standard input or output is
+not a terminal.
 .TP
 .B \-\-notoc, \-ntc [section] page
 Open the page in zman's interactive viewer without inserting a table of
@@ -118,8 +121,9 @@ starts collapsed. Tab and Shift+Tab focus links, including the contents
 toggle; Enter or o expands or collapses it, or opens another focused link.
 Section headings link back to the contents. Press t to choose a section. Other
 links include manual-page references, URLs, email addresses, and existing
-local paths. Use [ and ] to move backward and forward through page history, or
-s to select a history entry.
+local paths. Only manual-page, http, https, and mailto links are opened; a
+local-path link is shown in the status line but not opened. Use [ and ] to move
+backward and forward through page history, or s to select a history entry.
 Press F1 for a two-part tutorial on page viewing and command creation; h opens
 the same tutorial.
 In plain mode, the rendered page is written to standard output instead.
@@ -138,7 +142,9 @@ MANPATH entries are separated by the platform path separator.
 Entries containing %L are expanded using the active message locale, with the
 C locale also searched as a fallback.
 Plain, gzip, bzip2, and xz-compressed pages are supported when the Python
-standard-library codec is available.
+standard-library codec is available. Pages in
+.I man<section>
+directories are located by name; other directory layouts are scanned.
 If a page is not found directly, zman asks a separate
 .B man
 command for its local path and displays that file in zman's viewer. If no
@@ -170,6 +176,25 @@ package and run
 .B mandb
 to index the installed manual page. Tag installed scripts and Python sources
 as ISO8859-1; see the project README for the commands.
+.SH ENVIRONMENT
+.TP
+.B MANPATH
+Additional manual-page roots.
+.TP
+.B MANWIDTH
+Column width used to wrap rendered pages. When unset or invalid, the terminal
+width is used.
+.TP
+.B ZMAN_PYTHON
+Python interpreter used by the installed launcher (default:
+.BR python3 ).
+.PP
+Helper commands (a separate
+.BR man ,
+and
+.BR zotman )
+are abandoned after 60 seconds; zman then reports the problem and continues
+with the next source where one is available.
 .SH REQUIREMENTS
 Python 3.9 or newer. The selection list and page viewer require a Python build
 with the

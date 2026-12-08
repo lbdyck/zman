@@ -27,9 +27,12 @@ python3 install.py
 
 The default prefix is `/usr/local`. To install to a user-writable prefix, run
 `python3 install.py --prefix "$HOME/.local"` or set `PREFIX`. The installer
-copies the Python modules, creates executable `zman` and `man` launchers, and
-installs `zman.1`. If `chtag` is available, it tags installed files as
-ISO8859-1. Ensure the prefix's `bin` directory is on `PATH` and `zotman` is on
+copies the Python modules (removing modules left by an earlier release),
+creates executable `zman` and `man` launchers, and installs `zman.1`. If
+`chtag` is available, it tags installed files as ISO8859-1; a tagging failure
+is reported as a warning. Use `--destdir DIR` (or `DESTDIR`) to stage the
+installation under another root, and `--uninstall` to remove an installation.
+Ensure the prefix's `bin` directory is on `PATH` and `zotman` is on
 `PATH` for explicit delegation and keyword indexing. zman automatically
 searches the installed prefix's `share/man` and the adjacent `share/man`
 directory. `MANPATH` adds colon-separated manual-page roots (or
@@ -99,8 +102,10 @@ Use `-m` when explicitly requesting one page or path.
 
 **`--plain [section] page`** prints the rendered page directly, without opening
 the interactive viewer. It is also selected automatically in 3270/dumb
-terminals and local z/OS sessions without an SSH terminal. Combine it with
-`-k` or `-kw` to print matching page names and descriptions without a selector.
+terminals, local z/OS sessions without an SSH terminal, and whenever standard
+input or output is not a terminal (for example `zman printf | less`). Combine
+it with `-k` or `-kw` to print matching page names and descriptions without a
+selector.
 
 **`--notoc, -ntc [section] page`** opens the page without adding the interactive
 table of contents. Section navigation with `t` remains available.
@@ -187,6 +192,22 @@ with Python `shlex`, so quoted argument groups are preserved. Shell expansion,
 operators, pipes, redirection, and environment expansion are not performed.
 Only the command selected as Execute is run.
 
+Page text is treated as untrusted. The viewer opens only manual-page, `http`,
+`https`, and `mailto` links; a local-path link is shown in the status line but
+is never handed to a desktop handler.
+
+## Environment
+
+- `MANPATH`: additional manual-page roots (see above).
+- `MANWIDTH`: wrap width for rendered pages; when unset or invalid the terminal
+  width is used.
+- `ZMAN_PYTHON`: Python interpreter used by the installed launcher (default
+  `python3`).
+
+Helper commands (a separate `man`, and `zotman`) are abandoned after 60
+seconds and their output is decoded with replacement, so a hung or
+mis-encoded helper cannot freeze or crash zman.
+
 ## Exit status
 
 - `0`: successful completion, or cancelled interactive selection/viewing.
@@ -203,5 +224,25 @@ Run the test suite without installing the project:
 PYTHONPATH=src python3 -m unittest discover -s tests
 ```
 
+Lint and type-check (the same checks run in CI):
+
+```sh
+python3 -m pip install ruff mypy
+ruff check src tests install.py
+mypy
+```
+
+The version is defined once, in `src/zman/__init__.py`; `pyproject.toml` reads
+it from there. Update the `.TH` line in `man/zman.1` to match (a test checks
+this). Source layout:
+
+- `zmanp.py`: command line, page lookup, and helper commands.
+- `renderer.py`: roff and plain-text rendering.
+- `selection.py`: the page list.
+- `page_model.py`: page document model (links, sections, emphasis).
+- `viewer_draw.py`: curses drawing.
+- `command_viewer.py`: the interactive viewer loop and command entry.
+
 The project's `pyproject.toml` also supports package builds for environments
-that use pip, but pip is not required to install or run the program.
+that use pip, but pip is not required to install or run the program. See
+[CHANGELOG.md](CHANGELOG.md) for release notes.
