@@ -1228,7 +1228,7 @@ def _page_screen(
                     (
                         index
                         for index in toc_indices
-                        if expanded_page.links[index].kind == "section"
+                        if expanded_page.links[index].kind == "toc-toggle"
                     ),
                     toc_indices[0] if toc_indices else None,
                 )
@@ -1267,7 +1267,8 @@ def _page_screen(
                 except (OSError, ValueError, CommandViewerError) as exc:
                     linked_page = None
                     status = str(exc)
-            focused_link = None
+            if link.kind != "toc-toggle":
+                focused_link = None
             if linked_page is not None:
                 del history[history_index + 1 :]
                 del history_return_focus[history_index + 1 :]

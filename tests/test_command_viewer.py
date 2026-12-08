@@ -830,12 +830,13 @@ class PageNavigationTests(unittest.TestCase):
             )
         )
 
-    def test_table_of_contents_title_is_reachable_with_tab(self):
-        screen = FakeScreen(["\t", "\t", "\n", "\t", "\t", "\n", "q"])
+    def test_expanded_table_of_contents_keeps_title_focused_for_arrow_navigation(self):
+        screen = FakeScreen(["\t", "\t", "\n", "q"])
         curses = SimpleNamespace(
             A_BOLD=1,
             A_REVERSE=2,
             A_UNDERLINE=4,
+            KEY_DOWN=103,
             error=RuntimeError,
             curs_set=lambda _visibility: None,
         )
@@ -851,21 +852,20 @@ class PageNavigationTests(unittest.TestCase):
             )
         )
         self.assertTrue(
-            any(frame.get((page.toc_line, 0)) == "TABLE OF CONTENTS [-]" for frame in screen.frames)
+            any(frame.get((0, 0)) == "TABLE OF CONTENTS [-]" for frame in screen.frames)
         )
         self.assertTrue(
-            any(frame.get((page.toc_line + 2, 0)) == "  OPTIONS" for frame in screen.frames)
-        )
-        self.assertTrue(
-            sum(
-                frame.get((page.toc_line, 0)) == "TABLE OF CONTENTS [+]"
-                for frame in screen.frames
+            any(
+                frame.get((0, 0)) == "TABLE OF CONTENTS [-]"
+                and attributes.get((0, 0), 0) & curses.A_REVERSE
+                for frame, attributes in zip(screen.frames, screen.attribute_frames)
             )
-            >= 2
         )
-
+        self.assertTrue(
+            any(frame.get((2, 0)) == "  OPTIONS" for frame in screen.frames)
+        )
     def test_arrow_keys_move_through_expanded_table_of_contents(self):
-        screen = FakeScreen(["\t", "\n", "\t", 103, 103, "\n", "q"])
+        screen = FakeScreen(["\t", "\n", 103, 103, "\n", "q"])
         curses = SimpleNamespace(
             A_BOLD=1,
             A_REVERSE=2,

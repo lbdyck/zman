@@ -172,8 +172,10 @@ terminal. Searching for a manual-page reference focuses its link so Enter opens
 it and arrow keys move to neighboring links. Use `--notoc` or `-ntc` to
 suppress the linked table of contents.
 Tab and Shift+Tab focus the contents toggle; press Enter to expand or collapse
-it. Section headings link back to the contents. Press `h` in the viewer for
-its key reference, or `t` to choose a section.
+it. Expanding the contents focuses its title, and the arrow keys move through
+entries; press Enter to open the selected section. Section headings link back
+to the contents. Press `h` in the viewer for its key reference, or `t` to
+choose a section.
 
 The interactive page viewer, page-selection screen, and command-entry screen
 require Python with the standard-library `curses` module. `--plain` and the
