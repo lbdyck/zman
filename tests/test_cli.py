@@ -772,7 +772,11 @@ class CliTests(unittest.TestCase):
                 ".SH DESCRIPTION\nA distributed version control system.\n",
                 encoding="utf-8",
             )
-            for arguments in (["-k", "git"], ["-kw", "git"]):
+            for arguments in (
+                ["--plain", "-k", "git"],
+                ["--plain", "-kw", "git"],
+            ):
+                stdout = io.StringIO()
                 with patch.dict(os.environ, {"MANPATH": temporary_directory}):
                     with patch(
                         "zman.zmanp._apropos_commands",
@@ -785,19 +789,13 @@ class CliTests(unittest.TestCase):
                                 stdout="git: nothing appropriate\n",
                                 stderr="",
                             )
-                            with patch(
-                                "zman.zmanp.select_page", return_value=None
-                            ) as select:
-                                with patch(
-                                    "zman.zmanp._is_line_mode_terminal",
-                                    return_value=False,
-                                ):
-                                    result = main(arguments)
+                            with contextlib.redirect_stdout(stdout):
+                                result = main(arguments)
 
                 self.assertEqual(result, 0)
-                select.assert_called_once_with(
-                    [ManPage("git", "1", "the stupid content tracker")],
-                    "git",
+                self.assertEqual(
+                    stdout.getvalue(),
+                    "git(1) - the stupid content tracker\n",
                 )
 
     def test_local_keyword_search_includes_synopsis_and_description(self):
