@@ -788,7 +788,11 @@ class CliTests(unittest.TestCase):
                             with patch(
                                 "zman.zmanp.select_page", return_value=None
                             ) as select:
-                                result = main(arguments)
+                                with patch(
+                                    "zman.zmanp._is_line_mode_terminal",
+                                    return_value=False,
+                                ):
+                                    result = main(arguments)
 
                 self.assertEqual(result, 0)
                 select.assert_called_once_with(

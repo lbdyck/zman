@@ -333,7 +333,11 @@ ll.
 
     def test_decodes_cp1047_page_with_no_ascii_newlines(self):
         page = ".TH SAMPLE 1\n.SH NAME\nsample - example\n"
-        decoded = _decode_page(page.encode("cp1047"))
+        try:
+            encoded = page.encode("cp1047")
+        except LookupError:
+            self.skipTest("the Python installation does not provide the cp1047 codec")
+        decoded = _decode_page(encoded)
 
         self.assertIn(".TH SAMPLE 1", decoded)
         self.assertIn("SAMPLE", decoded)
