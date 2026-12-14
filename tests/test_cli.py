@@ -142,15 +142,16 @@ class FindPageTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temporary_directory:
             page = Path(temporary_directory) / "printf.1.gz"
             page.touch()
-            with patch("zman.zmanp._find_external_man", return_value="/usr/bin/man"):
-                with patch("zman.zmanp.subprocess.run") as run:
-                    run.return_value = subprocess.CompletedProcess(
-                        ["/usr/bin/man", "-w", "printf"],
-                        0,
-                        stdout=f"{page}\n",
-                        stderr="",
-                    )
-                    self.assertEqual(find_page("printf", None, {}), page)
+            with patch("zman.zmanp._man_directories", return_value=[]):
+                with patch("zman.zmanp._find_external_man", return_value="/usr/bin/man"):
+                    with patch("zman.zmanp.subprocess.run") as run:
+                        run.return_value = subprocess.CompletedProcess(
+                            ["/usr/bin/man", "-w", "printf"],
+                            0,
+                            stdout=f"{page}\n",
+                            stderr="",
+                        )
+                        self.assertEqual(find_page("printf", None, {}), page)
 
             run.assert_called_once()
             self.assertEqual(
@@ -295,16 +296,17 @@ class HelperTests(unittest.TestCase):
             (man1 / "git.1").write_text(
                 ".TH GIT 1\n.SH NAME\ngit \\- tracker\n", encoding="utf-8"
             )
-            with patch.dict(os.environ, {"MANPATH": temporary_directory}):
-                with patch(
-                    "zman.zmanp._apropos_commands",
-                    return_value=[["/bin/man", "-k", "git"]],
-                ):
+            with patch("zman.zmanp._DEFAULT_MANPATH", ()):
+                with patch.dict(os.environ, {"MANPATH": temporary_directory}):
                     with patch(
-                        "zman.zmanp.subprocess.run",
-                        side_effect=subprocess.TimeoutExpired(["/bin/man"], 60),
+                        "zman.zmanp._apropos_commands",
+                        return_value=[["/bin/man", "-k", "git"]],
                     ):
-                        pages = _load_apropos_pages("git")
+                        with patch(
+                            "zman.zmanp.subprocess.run",
+                            side_effect=subprocess.TimeoutExpired(["/bin/man"], 60),
+                        ):
+                            pages = _load_apropos_pages("git")
 
         self.assertEqual(pages, [ManPage("git", "1", "tracker")])
 
@@ -741,9 +743,10 @@ class CliTests(unittest.TestCase):
 
     def test_missing_zotman_is_reported(self):
         stderr = io.StringIO()
-        with patch("zman.zmanp._apropos_commands", return_value=[]):
-            with contextlib.redirect_stderr(stderr):
-                result = main(["-k", "sample"])
+        with patch("zman.zmanp._man_directories", return_value=[]):
+            with patch("zman.zmanp._apropos_commands", return_value=[]):
+                with contextlib.redirect_stderr(stderr):
+                    result = main(["-k", "sample"])
 
         self.assertEqual(result, 127)
         self.assertIn("neither a separate man command nor zotman", stderr.getvalue())
@@ -777,20 +780,21 @@ class CliTests(unittest.TestCase):
                 ["--plain", "-kw", "git"],
             ):
                 stdout = io.StringIO()
-                with patch.dict(os.environ, {"MANPATH": temporary_directory}):
-                    with patch(
-                        "zman.zmanp._apropos_commands",
-                        return_value=[["/bin/man", "-k", "git"]],
-                    ):
-                        with patch("zman.zmanp.subprocess.run") as run:
-                            run.return_value = subprocess.CompletedProcess(
-                                ["/bin/man", "-k", "git"],
-                                0,
-                                stdout="git: nothing appropriate\n",
-                                stderr="",
-                            )
-                            with contextlib.redirect_stdout(stdout):
-                                result = main(arguments)
+                with patch("zman.zmanp._DEFAULT_MANPATH", ()):
+                    with patch.dict(os.environ, {"MANPATH": temporary_directory}):
+                        with patch(
+                            "zman.zmanp._apropos_commands",
+                            return_value=[["/bin/man", "-k", "git"]],
+                        ):
+                            with patch("zman.zmanp.subprocess.run") as run:
+                                run.return_value = subprocess.CompletedProcess(
+                                    ["/bin/man", "-k", "git"],
+                                    0,
+                                    stdout="git: nothing appropriate\n",
+                                    stderr="",
+                                )
+                                with contextlib.redirect_stdout(stdout):
+                                    result = main(arguments)
 
                 self.assertEqual(result, 0)
                 self.assertEqual(
@@ -812,9 +816,10 @@ class CliTests(unittest.TestCase):
                 ".TH OTHER 1\n.SH NAME\nother - unrelated helper\n",
                 encoding="utf-8",
             )
-            with patch.dict(os.environ, {"MANPATH": temporary_directory}):
-                pages = _local_apropos_pages("distributed")
-                synopsis_pages = _local_apropos_pages("compact")
+            with patch("zman.zmanp._DEFAULT_MANPATH", ()):
+                with patch.dict(os.environ, {"MANPATH": temporary_directory}):
+                    pages = _local_apropos_pages("distributed")
+                    synopsis_pages = _local_apropos_pages("compact")
 
         self.assertEqual([page.name for page in pages], ["storage"])
         self.assertIn("distributed archive utility", pages[0].search_text)
@@ -829,9 +834,10 @@ class CliTests(unittest.TestCase):
             (man1 / "printf.1").write_text("page", encoding="utf-8")
             (man3 / "printf.3").write_text("page", encoding="utf-8")
             stdout = io.StringIO()
-            with patch.dict(os.environ, {"MANPATH": temporary_directory}):
-                with contextlib.redirect_stdout(stdout):
-                    result = main(["--_complete", "pri", "3"])
+            with patch("zman.zmanp._DEFAULT_MANPATH", ()):
+                with patch.dict(os.environ, {"MANPATH": temporary_directory}):
+                    with contextlib.redirect_stdout(stdout):
+                        result = main(["--_complete", "pri", "3"])
 
         self.assertEqual(result, 0)
         self.assertEqual(stdout.getvalue(), "printf\n")
