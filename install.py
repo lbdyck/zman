@@ -67,6 +67,8 @@ def install(prefix: Path, destdir: Path | None = None) -> None:
     bin_dir = root / "bin"
     package_dir = root / "lib" / "zman" / "zman"
     man_dir = root / "share" / "man" / "man1"
+    bash_completion_dir = root / "share" / "bash-completion" / "completions"
+    zsh_completion_dir = root / "share" / "zsh" / "site-functions"
 
     print(f"Installing zman from {source}")
     print(f"Prefix: {prefix}")
@@ -74,7 +76,13 @@ def install(prefix: Path, destdir: Path | None = None) -> None:
         print(f"Staging under: {destdir}")
 
     print("Creating directories")
-    for directory in (bin_dir, package_dir, man_dir):
+    for directory in (
+        bin_dir,
+        package_dir,
+        man_dir,
+        bash_completion_dir,
+        zsh_completion_dir,
+    ):
         _make_directory(directory)
 
     modules = sorted((source / "src" / "zman").glob("*.py"))
@@ -108,13 +116,27 @@ def install(prefix: Path, destdir: Path | None = None) -> None:
     manpage = man_dir / "zman.1"
     _copy(source / "man" / "zman.1", manpage, 0o644)
 
-    installed = [*launchers, *sorted(package_dir.glob("*.py")), manpage]
+    completions = (
+        (source / "completions" / "bash" / "zman", bash_completion_dir / "zman"),
+        (source / "completions" / "zsh" / "_zman", zsh_completion_dir / "_zman"),
+    )
+    print("Installing Bash and Zsh completions")
+    for completion_source, completion_destination in completions:
+        _copy(completion_source, completion_destination, 0o644)
+
+    installed = [
+        *launchers,
+        *sorted(package_dir.glob("*.py")),
+        manpage,
+        *(destination for _source, destination in completions),
+    ]
     tagged = _tag(installed)
 
     print()
     print(f"Installed zman and man under {root}")
     print(
         f"  {len(modules)} module(s), {len(launchers)} launcher(s), 1 manual page"
+        ", 2 shell completion file(s)"
         + (f", {tagged} file(s) tagged" if tagged else "")
     )
     print(f"Make sure {prefix / 'bin'} is first on PATH, then run: hash -r")
@@ -132,6 +154,8 @@ def uninstall(prefix: Path, destdir: Path | None = None) -> None:
         root / "bin" / "zman",
         root / "bin" / "man",
         root / "share" / "man" / "man1" / "zman.1",
+        root / "share" / "bash-completion" / "completions" / "zman",
+        root / "share" / "zsh" / "site-functions" / "_zman",
     )
     for target in targets:
         if target.is_file():

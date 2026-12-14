@@ -1,0 +1,26 @@
+_zman_completion() {
+    local current section candidates index
+    current=${COMP_WORDS[COMP_CWORD]}
+    if [[ "$current" == -* ]]; then
+        COMPREPLY=( $(compgen -W \
+            "--plain --notoc -ntc -v --view -m --manpage -k --keyword -kw --zotman -h --help -V --version" \
+            -- "$current") )
+        return
+    fi
+
+    section=
+    for ((index = 1; index < COMP_CWORD; index++)); do
+        case "${COMP_WORDS[index]}" in
+            [0-9]|[0-9][A-Za-z0-9]*) section=${COMP_WORDS[index]} ;;
+            --zotman) return ;;
+        esac
+    done
+    if [[ -n "$section" ]]; then
+        candidates=$(command zman --_complete "$current" "$section" 2>/dev/null)
+    else
+        candidates=$(command zman --_complete "$current" 2>/dev/null)
+    fi
+    COMPREPLY=( $(compgen -W "$candidates" -- "$current") )
+}
+
+complete -o default -F _zman_completion zman man

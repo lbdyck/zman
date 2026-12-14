@@ -22,6 +22,7 @@ from zman.selection import (
     SelectionError,
     filter_pages,
     parse_apropos_output,
+    rank_pages,
     select_page,
 )
 
@@ -117,6 +118,7 @@ def _run_captured(
 
 _NAME_HEADING = re.compile(r'(?i)^\.SH\s+"?NAME"?\s*$')
 _SECTION_MACRO = re.compile(r"^\.S[HS]\b")
+_SECTION_HEADING = re.compile(r'(?i)^\.SH\s+(?:"([^"]+)"|(.+?))\s*$')
 
 
 def _name_snippet(text: str) -> str:
@@ -141,18 +143,47 @@ def _name_snippet(text: str) -> str:
     return "\n".join(lines[:end]) + "\n"
 
 
+def _searchable_snippet(text: str) -> str:
+    """Keep the page preamble and sections useful for local keyword search."""
+    lines = text.splitlines()
+    sections: list[tuple[int, int, str]] = []
+    for index, line in enumerate(lines):
+        match = _SECTION_HEADING.match(line)
+        if match:
+            heading = (match.group(1) or match.group(2) or "").strip().upper()
+            sections.append((index, len(lines), heading))
+            if len(sections) > 1:
+                previous = sections[-2]
+                sections[-2] = (previous[0], index, previous[2])
+    if not sections:
+        return text
+
+    selected = lines[: sections[0][0]]
+    for start, end, heading in sections:
+        if heading in {"NAME", "SYNOPSIS", "DESCRIPTION"}:
+            selected.extend(lines[start:end])
+    return "\n".join(selected) + "\n"
+
+
 def _page_description(path: Path) -> str:
-    """Read a page's NAME description without rendering the whole page."""
+    """Read the page's NAME description."""
+    return _page_search_content(path)[0]
+
+
+def _page_search_content(path: Path) -> tuple[str, str]:
     text = read_page(path)
-    snippet = _name_snippet(text)
-    if snippet is not text:
+    snippet = _searchable_snippet(text)
+    try:
+        rendered = render_page(snippet)
+    except UnsupportedPage:
+        name_snippet = _name_snippet(text)
         try:
-            description = _name_description(render_page(snippet))
+            rendered = render_page(name_snippet)
         except UnsupportedPage:
-            description = ""
-        if description:
-            return description
-    return _name_description(render_page(text))
+            if name_snippet == text:
+                raise
+            rendered = render_page(text)
+    return _name_description(rendered), rendered
 
 
 def _name_description(rendered: str) -> str:
@@ -192,12 +223,12 @@ def _local_apropos_pages(keyword: str) -> list[ManPage]:
             if key in seen:
                 continue
             try:
-                description = _page_description(entry)
+                description, search_text = _page_search_content(entry)
             except (OSError, UnsupportedPage) as exc:
                 scan_error = scan_error or exc
                 continue
             if description:
-                pages.append(ManPage(name, section, description))
+                pages.append(ManPage(name, section, description, search_text))
                 seen.add(key)
 
     if scan_error is not None:
@@ -503,6 +534,7 @@ def _select_from_index(
         return 127
     if whole_word:
         pages = filter_pages(pages, keyword, whole_word=True)
+    pages = rank_pages(pages, keyword)
     if not pages:
         print(f"zman: no manual pages match {keyword!r}", file=sys.stderr)
         return 1
@@ -521,9 +553,29 @@ def _select_from_index(
         result, command_ran = _view_page(
             [selected.section, selected.name], notoc=notoc
         )
-        # Exit after a command so its output stays visible on the terminal.
         if result != 0 or command_ran:
             return result
+
+
+def _local_page_names(
+    prefix: str,
+    section: Optional[str],
+    env: Mapping[str, str],
+) -> list[str]:
+    names: set[str] = set()
+    for directory in _man_directories(env):
+        try:
+            for entry in directory.iterdir():
+                if not entry.is_file():
+                    continue
+                identity = _manpage_identity(entry)
+                if identity is None or (section and identity[1] != section):
+                    continue
+                if identity[0].casefold().startswith(prefix.casefold()):
+                    names.add(identity[0])
+        except OSError:
+            continue
+    return sorted(names, key=str.casefold)
 
 
 def _load_and_render_page(
@@ -636,6 +688,16 @@ def _extract_flags(arguments: list[str]) -> tuple[bool, bool, list[str]]:
 
 def main(argv: Optional[list[str]] = None) -> int:
     arguments = list(sys.argv[1:] if argv is None else argv)
+    if arguments and arguments[0] == "--_complete":
+        if len(arguments) not in (2, 3):
+            return 2
+        for name in _local_page_names(
+            arguments[1],
+            arguments[2] if len(arguments) == 3 else None,
+            os.environ,
+        ):
+            print(name)
+        return 0
     if arguments and arguments[0] == "--zotman":
         return _fallback(arguments[1:])
     plain, notoc, arguments = _extract_flags(arguments)

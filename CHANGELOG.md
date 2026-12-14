@@ -1,5 +1,14 @@
 # Changelog
 
+## 2.2.0
+
+### Added
+- Bash and Zsh completions for zman/man options and local page names.
+- Local keyword search through NAME, SYNOPSIS, and DESCRIPTION content, with
+  direct page-name and description matches ranked first.
+- Rendering for common mandoc synopsis and reference macros (`.SY`, `.YS`,
+  `.OP`, `.TQ`, and `.MR`), covered by an additional real-format fixture.
+
 ## 2.1.0
 
 ### Changed

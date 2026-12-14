@@ -16,6 +16,7 @@ from zman.zmanp import (
     _extract_flags,
     _is_line_mode_terminal,
     _load_apropos_pages,
+    _local_apropos_pages,
     _name_snippet,
     _page_description,
     _read_page_with_zotman,
@@ -264,11 +265,11 @@ class HelperTests(unittest.TestCase):
         self.assertEqual(_name_snippet(text), ".TH X 1\n.SH NAME\nx \\- thing\n")
         self.assertIs(_name_snippet("plain text page"), "plain text page")
 
-    def test_page_description_reads_name_without_rendering_later_sections(self):
+    def test_page_description_survives_unsupported_later_section(self):
         with tempfile.TemporaryDirectory() as temporary_directory:
             page = Path(temporary_directory) / "x.1"
             page.write_text(
-                ".TH X 1\n.SH NAME\nx \\- the thing\n.SH DESCRIPTION\n.de custom\n",
+                ".TH X 1\n.SH NAME\nx \\- the thing\n.SH DESCRIPTION\n.custom\n",
                 encoding="utf-8",
             )
 
@@ -794,6 +795,44 @@ class CliTests(unittest.TestCase):
                     [ManPage("git", "1", "the stupid content tracker")],
                     "git",
                 )
+
+    def test_local_keyword_search_includes_synopsis_and_description(self):
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            man1 = Path(temporary_directory) / "man1"
+            man1.mkdir()
+            (man1 / "storage.1").write_text(
+                ".TH STORAGE 1\n.SH NAME\nstorage - data helper\n"
+                ".SH SYNOPSIS\nstorage --compact\n"
+                ".SH DESCRIPTION\nA distributed archive utility.\n",
+                encoding="utf-8",
+            )
+            (man1 / "other.1").write_text(
+                ".TH OTHER 1\n.SH NAME\nother - unrelated helper\n",
+                encoding="utf-8",
+            )
+            with patch.dict(os.environ, {"MANPATH": temporary_directory}):
+                pages = _local_apropos_pages("distributed")
+                synopsis_pages = _local_apropos_pages("compact")
+
+        self.assertEqual([page.name for page in pages], ["storage"])
+        self.assertIn("distributed archive utility", pages[0].search_text)
+        self.assertEqual([page.name for page in synopsis_pages], ["storage"])
+
+    def test_internal_completion_lists_page_names_by_prefix_and_section(self):
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            man1 = Path(temporary_directory) / "man1"
+            man3 = Path(temporary_directory) / "man3"
+            man1.mkdir()
+            man3.mkdir()
+            (man1 / "printf.1").write_text("page", encoding="utf-8")
+            (man3 / "printf.3").write_text("page", encoding="utf-8")
+            stdout = io.StringIO()
+            with patch.dict(os.environ, {"MANPATH": temporary_directory}):
+                with contextlib.redirect_stdout(stdout):
+                    result = main(["--_complete", "pri", "3"])
+
+        self.assertEqual(result, 0)
+        self.assertEqual(stdout.getvalue(), "printf\n")
 
     def test_apropos_skips_zmans_own_man_launcher(self):
         with tempfile.TemporaryDirectory() as temporary_directory:

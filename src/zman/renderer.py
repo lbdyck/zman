@@ -31,12 +31,13 @@ _NAMED_CHARS = {
     "lq": '"',
     "rq": '"',
 }
-_MACROS_WITH_TEXT = {"B", "I", "SM", "SB", "BR", "BI", "IR", "RB", "RI"}
+_MACROS_WITH_TEXT = {"B", "I", "SM", "SB", "BR", "BI", "IR", "RB", "RI", "Sy"}
 _SUPPORTED_MACROS = _MACROS_WITH_TEXT | {
     "TH", "SH", "SS", "P", "PP", "LP", "TP", "IP", "br", "sp", "it",
     "nf", "fi", "RS", "RE", "EX", "EE", "Xr", "UR", "UE", "Lk", "Mt", "Pa",
     "ad", "na", "hy", "nh", "in", "ti", "ft", "ps", "Vb", "Ve", "IX", "URL",
-    "MT", "ME",
+    "MT", "ME", "SY", "Sy", "YS", "OP", "Op", "TQ", "MR", "Sh", "Ss",
+    "Dd", "Dt", "Os", "Nm", "Nd", "Fl", "Ar",
     "HP", "de", "de1", "am", "am1", "ig", "..", "if", "ie", "el", "ds",
     "as", "pc", "PD", "rm", "rr", "nr", "tr",
 }
@@ -620,7 +621,10 @@ def render_page(text: str) -> str:
                         else _inline(value, strings)
                     )
                 continue
-            if macro in {"pc", "PD", "rm", "rr", "nr", "tr", "it", "ps"}:
+            if macro in {
+                "pc", "PD", "rm", "rr", "nr", "tr", "it", "ps",
+                "Dd", "Dt", "Os",
+            }:
                 continue
             if macro == "TH":
                 continue
@@ -638,10 +642,11 @@ def render_page(text: str) -> str:
                 continue
             if macro == "Ve":
                 continue
-            if macro == "Xr":
+            if macro in {"Xr", "MR"}:
                 reference = _arguments(argument).split()
                 if len(reference) >= 2:
-                    add_text(f"{reference[0]}({reference[1]})")
+                    punctuation = "".join(reference[2:])
+                    add_text(f"{reference[0]}({reference[1]}){punctuation}")
             elif macro == "UR":
                 url = _inline(_arguments(argument))
                 if url:
@@ -660,16 +665,16 @@ def render_page(text: str) -> str:
                     add_text(value)
             elif macro == "UE":
                 continue
-            if macro in {"SH", "SS"}:
+            if macro in {"SH", "SS", "Sh", "Ss"}:
                 flush_paragraph()
                 heading = _inline(_arguments(argument), strings)
                 if output and output[-1]:
                     output.append("")
                 output.extend((heading.upper(), ""))
                 tag_indent = None
-            elif macro in {"P", "PP", "LP", "sp", "br", "HP"}:
+            elif macro in {"P", "PP", "LP", "sp", "br", "HP", "YS"}:
                 add_blank_line()
-            elif macro == "TP":
+            elif macro in {"TP", "TQ"}:
                 flush_paragraph()
                 pending_tag = True
             elif macro == "IP":
@@ -704,6 +709,35 @@ def render_page(text: str) -> str:
                     value = _inline(_arguments(argument), strings)
                 if value:
                     add_text(value)
+            elif macro in {"Nm", "Nd", "Fl", "Ar"}:
+                value = _inline(_arguments(argument), strings)
+                if macro == "Nd":
+                    value = f"- {value}" if value else "-"
+                elif macro == "Fl":
+                    value = f"-{value}" if value else "-"
+                if value:
+                    add_text(value)
+            elif macro == "SY":
+                flush_paragraph()
+                value = _inline(_arguments(argument), strings)
+                if value:
+                    add_text(value)
+            elif macro in {"OP", "Op"}:
+                parts = _font_arguments(argument)
+                if parts:
+                    nested_macro = None
+                    rendered_parts: list[str] = []
+                    for part in parts:
+                        if part in {"Fl", "Ar", "Nm", "Pa"}:
+                            nested_macro = part
+                            continue
+                        rendered = _inline(part, strings)
+                        if nested_macro == "Fl":
+                            rendered = f"-{rendered}" if rendered else "-"
+                        rendered_parts.append(rendered)
+                        nested_macro = None
+                    value = " ".join(rendered_parts)
+                    add_text(f"[{value}]")
             continue
 
         if not all(conditional_blocks):

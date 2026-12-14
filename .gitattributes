@@ -6,6 +6,7 @@
 *.md text eol=lf working-tree-encoding=ISO8859-1
 *.toml text eol=lf working-tree-encoding=ISO8859-1
 *.1 text eol=lf working-tree-encoding=ISO8859-1
+completions/** text eol=lf working-tree-encoding=ISO8859-1
 .gitignore text eol=lf working-tree-encoding=ISO8859-1
 .gitattributes text eol=lf working-tree-encoding=ISO8859-1
 LICENSE text eol=lf working-tree-encoding=ISO8859-1

@@ -35,6 +35,18 @@ class InstallTests(unittest.TestCase):
             self.assertTrue(
                 (prefix / "share" / "man" / "man1" / "zman.1").is_file()
             )
+            self.assertTrue(
+                (
+                    prefix
+                    / "share"
+                    / "bash-completion"
+                    / "completions"
+                    / "zman"
+                ).is_file()
+            )
+            self.assertTrue(
+                (prefix / "share" / "zsh" / "site-functions" / "_zman").is_file()
+            )
 
     def test_reinstall_removes_stale_modules(self):
         with tempfile.TemporaryDirectory() as temporary_directory:
@@ -116,7 +128,7 @@ class InstallTests(unittest.TestCase):
 
         self.assertIn(f"removed {prefix / 'bin' / 'zman'}", removed.stdout)
         self.assertIn(f"removed directory {prefix / 'lib' / 'zman'}", removed.stdout)
-        self.assertIn("4 item(s) removed", removed.stdout)
+        self.assertIn("6 item(s) removed", removed.stdout)
         self.assertEqual(again.returncode, 0, again.stderr)
         self.assertIn(f"not found {prefix / 'bin' / 'zman'}", again.stdout)
         self.assertIn("0 item(s) removed", again.stdout)

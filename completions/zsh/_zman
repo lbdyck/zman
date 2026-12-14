@@ -1,0 +1,29 @@
+#compdef zman man
+
+_zman() {
+    local current section
+    current=$PREFIX
+    if [[ "$current" == -* ]]; then
+        compadd -- --plain --notoc -ntc -v --view -m --manpage -k --keyword \
+            -kw --zotman -h --help -V --version
+        return
+    fi
+
+    section=
+    local index
+    for ((index = 2; index < CURRENT; index++)); do
+        case "${words[index]}" in
+            [0-9]|[0-9][A-Za-z0-9]*) section=${words[index]} ;;
+            --zotman) return ;;
+        esac
+    done
+    local -a candidates
+    if [[ -n "$section" ]]; then
+        candidates=("${(@f)$(command zman --_complete "$current" "$section" 2>/dev/null)}")
+    else
+        candidates=("${(@f)$(command zman --_complete "$current" 2>/dev/null)}")
+    fi
+    compadd -Q -- "${candidates[@]}"
+}
+
+_zman "$@"

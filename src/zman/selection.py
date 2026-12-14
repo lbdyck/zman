@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Optional, Sequence
 
 
@@ -21,6 +21,7 @@ class ManPage:
     name: str
     section: str
     description: str
+    search_text: str = field(default="", compare=False)
 
     @property
     def label(self) -> str:
@@ -56,10 +57,47 @@ def filter_pages(
         return [
             page
             for page in pages
-            if pattern.search(page.name) or pattern.search(page.description)
+            if pattern.search(page.name)
+            or pattern.search(page.description)
+            or pattern.search(page.search_text)
         ]
     folded_query = query.casefold()
-    return [page for page in pages if folded_query in page.label.casefold()]
+    return [
+        page
+        for page in pages
+        if folded_query in page.label.casefold()
+        or folded_query in page.search_text.casefold()
+    ]
+
+
+def rank_pages(pages: Sequence[ManPage], query: str) -> list[ManPage]:
+    """Put the most direct name and description matches first, stably."""
+    folded_query = query.casefold()
+
+    def score(page: ManPage) -> int:
+        name = page.name.casefold()
+        description = page.description.casefold()
+        content = page.search_text.casefold()
+        if name == folded_query:
+            return 0
+        if name.startswith(folded_query):
+            return 1
+        if folded_query in name:
+            return 2
+        if description.startswith(folded_query):
+            return 3
+        if folded_query in description:
+            return 4
+        if folded_query in content:
+            return 5
+        return 6
+
+    return [
+        page
+        for _index, page in sorted(
+            enumerate(pages), key=lambda item: (score(item[1]), item[0])
+        )
+    ]
 
 
 def _color_attributes(curses) -> dict[str, int]:

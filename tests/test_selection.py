@@ -9,6 +9,7 @@ from zman.selection import (
     _find_match,
     filter_pages,
     parse_apropos_output,
+    rank_pages,
     select_page,
 )
 
@@ -47,6 +48,26 @@ class ParseAproposTests(unittest.TestCase):
         self.assertEqual(
             filter_pages(pages, "read", whole_word=True),
             [pages[0]],
+        )
+
+    def test_filter_and_rank_use_local_page_content(self):
+        body_match = ManPage(
+            "guide",
+            "1",
+            "general guide",
+            search_text="DESCRIPTION distributed storage",
+        )
+        exact_name = ManPage(
+            "distributed",
+            "1",
+            "storage utility",
+            search_text="DESCRIPTION utility",
+        )
+
+        self.assertEqual(filter_pages([body_match], "storage"), [body_match])
+        self.assertEqual(
+            rank_pages([body_match, exact_name], "distributed"),
+            [exact_name, body_match],
         )
 
     def test_find_cycles_to_a_matching_page(self):

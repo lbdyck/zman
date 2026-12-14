@@ -29,6 +29,13 @@ class RenderPageTests(unittest.TestCase):
                 "man(1)",
                 "Support page (https://example.invalid/support)",
             ),
+            "mandoc-options.1": (
+                "mandoc-options - demonstrate common mandoc synopsis macros",
+                "[-a]",
+                "[-f file]",
+                "enable the optional mode.",
+                "printf(1),",
+            ),
         }
 
         for filename, expected_text in expectations.items():
@@ -53,6 +60,13 @@ show this help
         self.assertIn("sample - do a useful thing", rendered)
         self.assertIn("prints hello.", rendered)
         self.assertIn("--help\n    show this help", rendered)
+
+    def test_renders_groff_synopsis_macros(self):
+        rendered = render_page(
+            ".TH SAMPLE 1\n.SH SYNOPSIS\n.SY sample\n.OP --file path\n.YS\n"
+        )
+
+        self.assertIn("sample [--file path]", rendered)
 
     def test_flows_inline_macro_text_and_wraps_to_terminal_width(self):
         page = """.TH SAMPLE 1

@@ -11,6 +11,8 @@ z/OS Open Tools (`zotman`) and displays it in the local viewer. Use `--zotman`
 to delegate a request directly.
 The local renderer joins wrapped source lines into paragraphs, keeps inline
 formatting macros in the same paragraph, and wraps text to the terminal width.
+It supports common groff and mandoc constructs, including `.SY`/`.YS`,
+`.OP`/`.Op`, `.TQ`, and `.MR`.
 The interactive viewer colorizes the name and description, section headings,
 options, and command names when the terminal supports colors, and retains text
 emphasis otherwise. Inline bold/italic styling is not fully reproduced. Use
@@ -28,9 +30,10 @@ python3 install.py
 The default prefix is `/usr/local`. To install to a user-writable prefix, run
 `python3 install.py --prefix "$HOME/.local"` or set `PREFIX`. The installer
 copies the Python modules (removing modules left by an earlier release),
-creates executable `zman` and `man` launchers, and installs `zman.1`. It
-reports each step as it goes. If `chtag` is available, it tags installed files
-as ISO8859-1; a tagging failure is reported as a warning. Use `--destdir DIR`
+creates executable `zman` and `man` launchers, and installs `zman.1` plus Bash
+and Zsh completions. It reports each step as it goes. If `chtag` is available,
+it tags installed files as ISO8859-1; a tagging failure is reported as a
+warning. Use `--destdir DIR`
 (or `DESTDIR`) to stage the
 installation under another root, and `--uninstall` to remove an installation.
 Ensure the prefix's `bin` directory is on `PATH` and `zotman` is on
@@ -47,17 +50,25 @@ it uses zman's local viewer by default.
 If `man` still resolves to another command, put the install prefix's `bin`
 directory first on `PATH` and clear the shell's command hash (for example,
 with `hash -r`).
+Bash completion is installed under `share/bash-completion/completions`; source
+that file from your shell startup if the directory is not already searched.
+Zsh completion is installed under `share/zsh/site-functions`; for a custom
+prefix, add that directory to `fpath` before running `compinit`. Completions
+include options and locally installed manual-page names.
 
 ## z/OS UNIX
 
 The Git attributes keep source and documentation files in LF format and encode
 the working tree as ISO8859-1. The installer uses `chtag` to tag installed
-launchers, Python modules, and the man page when `chtag` is available. If the
+launchers, Python modules, the man page, and completions when `chtag` is
+available. If the
 installer reports that `chtag` is missing, tag the installed files manually:
 
 ```sh
 prefix=/usr/local
-for file in "$prefix/bin/zman" "$prefix/bin/man" "$prefix/share/man/man1/zman.1"; do
+for file in "$prefix/bin/zman" "$prefix/bin/man" "$prefix/share/man/man1/zman.1" \
+    "$prefix/share/bash-completion/completions/zman" \
+    "$prefix/share/zsh/site-functions/_zman"; do
     chtag -tc ISO8859-1 "$file"
 done
 find "$prefix/lib/zman/zman" -type f -name '*.py' -exec chtag -tc ISO8859-1 {} \;
@@ -117,6 +128,11 @@ one per line; run `zman [section] page` to display a result.
 
 **`-kw word`** opens a selectable list where the whole word matches the page
 name or description.
+
+When external `man -k` and `zotman -k` results are unavailable, local keyword
+search also checks each page's NAME, SYNOPSIS, and DESCRIPTION sections.
+Results are ordered with exact and partial name matches before description and
+body matches.
 
 **`[section] page`** is the positional page form. The section is optional;
 `zman manpage` displays the page named `manpage`, and `zman 1 manpage` selects

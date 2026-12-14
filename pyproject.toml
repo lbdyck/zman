@@ -39,6 +39,8 @@ where = ["src"]
 
 [tool.setuptools.data-files]
 "share/man/man1" = ["man/zman.1"]
+"share/bash-completion/completions" = ["completions/bash/zman"]
+"share/zsh/site-functions" = ["completions/zsh/_zman"]
 
 [tool.ruff]
 line-length = 100
