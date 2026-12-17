@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.3.2
+
+### Changed
+- Refactored manual-directory discovery and CLI option dispatch into focused
+  helpers without changing supported command behavior.
+
 ## 2.3.1
 
 ### Fixed

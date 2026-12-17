@@ -77,6 +77,12 @@ find "$prefix/lib/zman/zman" -type f -name '*.py' -exec chtag -tc ISO8859-1 {} \
 Install the zopen `man-db` package and run `mandb` to index the installed
 manual page. The page is installed under `share/man/man1`.
 
+### Enable MAN pages
+
+Copy `EPH.SEPHSAMP(EPHWP00)` to `SYS1.PARMLIB`. In the copied member, change
+`DSN=EPH.SEPHTAB` to use the high-level qualifier for these datasets on your
+SYSRES.
+
 ## Use
 
 ```sh

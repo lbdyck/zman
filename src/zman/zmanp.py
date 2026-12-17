@@ -37,61 +37,64 @@ _DEFAULT_MANPATH = (
 _SECTION_PATTERN = re.compile(r"^[0-9][A-Za-z0-9]*$")
 
 
-def _man_directories(env: Mapping[str, str]) -> list[Path]:
+def _locale_name(env: Mapping[str, str]) -> str:
+    """Return the language part of the locale, with POSIX mapped to C."""
+    name = env.get("LC_ALL") or env.get("LC_MESSAGES") or env.get("LANG") or "C"
+    name = re.split(r"[.@]", name, maxsplit=1)[0]
+    return "C" if not name or name == "POSIX" else name
+
+
+def _manpath_roots(env: Mapping[str, str]) -> list[str]:
+    """Expand ``MANPATH`` (including ``%L``) and append the default roots."""
     configured = env.get("MANPATH")
-    roots = configured.split(os.pathsep) if configured else []
-    locale_name = (
-        env.get("LC_ALL")
-        or env.get("LC_MESSAGES")
-        or env.get("LANG")
-        or "C"
-    )
-    locale_name = re.split(r"[.@]", locale_name, maxsplit=1)[0]
-    if not locale_name or locale_name == "POSIX":
-        locale_name = "C"
-    expanded_roots: list[str] = []
-    for root in roots:
+    locale_name = _locale_name(env)
+    roots: list[str] = []
+    for root in configured.split(os.pathsep) if configured else []:
         if "%L" not in root:
-            expanded_roots.append(root)
+            roots.append(root)
             continue
-        expanded_roots.append(root.replace("%L", locale_name))
+        roots.append(root.replace("%L", locale_name))
         if locale_name != "C":
-            expanded_roots.append(root.replace("%L", "C"))
-    roots = expanded_roots
+            roots.append(root.replace("%L", "C"))
     roots.extend(_DEFAULT_MANPATH)
+    return roots
+
+
+def _installed_man_roots() -> list[str]:
+    """Return existing ``share/man`` directories next to this installation."""
     parents = Path(__file__).resolve().parents
-    installed_roots = (
-        (parents[3] / "share" / "man", parents[3].parent / "share" / "man")
-        if len(parents) > 3
-        else ()
-    )
-    roots = list(
-        dict.fromkeys(
-            [str(path) for path in installed_roots if path.is_dir()] + roots
+    if len(parents) <= 3:
+        return []
+    candidates = (parents[3] / "share" / "man", parents[3].parent / "share" / "man")
+    return [str(path) for path in candidates if path.is_dir()]
+
+
+def _section_directories(root: str) -> list[Path]:
+    """Return the ``man<section>`` directories that ``root`` provides."""
+    path = Path(root)
+    section = path.name[3:] if path.name.startswith("man") else ""
+    if _SECTION_PATTERN.fullmatch(section) and path.is_dir():
+        return [path]
+    try:
+        children = sorted(
+            child for child in path.iterdir()
+            if child.is_dir()
+            and child.name.startswith("man")
+            and _SECTION_PATTERN.fullmatch(child.name[3:])
         )
-    )
+    except OSError:
+        return []
+    if children:
+        return children
+    return [path] if path.name == "man" and path.is_dir() else []
+
+
+def _man_directories(env: Mapping[str, str]) -> list[Path]:
+    roots = dict.fromkeys(_installed_man_roots() + _manpath_roots(env))
     directories: list[Path] = []
     for root in roots:
-        if not root:
-            continue
-        path = Path(root)
-        section = path.name[3:] if path.name.startswith("man") else ""
-        if _SECTION_PATTERN.fullmatch(section) and path.is_dir():
-            directories.append(path)
-            continue
-        try:
-            children = sorted(
-                child for child in path.iterdir()
-                if child.is_dir()
-                and child.name.startswith("man")
-                and _SECTION_PATTERN.fullmatch(child.name[3:])
-            )
-        except OSError:
-            continue
-        if children:
-            directories.extend(children)
-        elif path.name == "man" and path.is_dir():
-            directories.append(path)
+        if root:
+            directories.extend(_section_directories(root))
     return directories
 
 
@@ -686,18 +689,48 @@ def _extract_flags(arguments: list[str]) -> tuple[bool, bool, list[str]]:
     return plain, notoc, remaining
 
 
+def _complete(arguments: list[str]) -> int:
+    """Print completion candidates for ``--_complete prefix [section]``."""
+    if len(arguments) not in (1, 2):
+        return 2
+    for name in _local_page_names(
+        arguments[0], arguments[1] if len(arguments) == 2 else None, os.environ
+    ):
+        print(name)
+    return 0
+
+
+def _view_option(arguments: list[str], plain: bool, notoc: bool) -> int:
+    if _requested_page(arguments) is None:
+        print("zman: -v requires [section] page or a page path", file=sys.stderr)
+        return 2
+    return _open_page(arguments, plain=plain, notoc=notoc)
+
+
+def _manpage_option(arguments: list[str], plain: bool, notoc: bool) -> int:
+    if len(arguments) != 1:
+        print("zman: -m requires one manual page name", file=sys.stderr)
+        return 2
+    return _open_page(arguments, plain=plain, notoc=notoc)
+
+
+def _keyword_option(
+    arguments: list[str], plain: bool, notoc: bool, whole_word: bool = False
+) -> int:
+    if not arguments:
+        option = "a word" if whole_word else "a keyword"
+        flag = "-kw" if whole_word else "-k"
+        print(f"zman: {flag} requires {option}", file=sys.stderr)
+        return 2
+    return _select_from_index(
+        " ".join(arguments), whole_word=whole_word, plain=plain, notoc=notoc
+    )
+
+
 def main(argv: Optional[list[str]] = None) -> int:
     arguments = list(sys.argv[1:] if argv is None else argv)
     if arguments and arguments[0] == "--_complete":
-        if len(arguments) not in (2, 3):
-            return 2
-        for name in _local_page_names(
-            arguments[1],
-            arguments[2] if len(arguments) == 3 else None,
-            os.environ,
-        ):
-            print(name)
-        return 0
+        return _complete(arguments[1:])
     if arguments and arguments[0] == "--zotman":
         return _fallback(arguments[1:])
     plain, notoc, arguments = _extract_flags(arguments)
@@ -710,40 +743,20 @@ def main(argv: Optional[list[str]] = None) -> int:
 
     if not arguments:
         return _select_from_index(".", plain=plain, notoc=notoc)
-    if arguments[0] in ("-v", "--view"):
-        page_arguments = arguments[1:]
-        if _requested_page(page_arguments) is None:
-            print("zman: -v requires [section] page or a page path", file=sys.stderr)
-            return 2
-        return _open_page(page_arguments, plain=plain, notoc=notoc)
-    if arguments[0] in ("-m", "--manpage"):
-        if len(arguments) != 2:
-            print("zman: -m requires one manual page name", file=sys.stderr)
-            return 2
-        return _open_page([arguments[1]], plain=plain, notoc=notoc)
-    if arguments[0] == "-kw":
-        if len(arguments) < 2:
-            print("zman: -kw requires a word", file=sys.stderr)
-            return 2
-        return _select_from_index(
-            " ".join(arguments[1:]),
-            whole_word=True,
-            plain=plain,
-            notoc=notoc,
-        )
-    if arguments[0] in ("-k", "--keyword"):
-        if len(arguments) < 2:
-            print("zman: -k requires a keyword", file=sys.stderr)
-            return 2
-        return _select_from_index(
-            " ".join(arguments[1:]), plain=plain, notoc=notoc
-        )
-    if arguments[0].startswith("-"):
-        print(f"zman: unknown option: {arguments[0]}", file=sys.stderr)
+    option, rest = arguments[0], arguments[1:]
+    if option in ("-v", "--view"):
+        return _view_option(rest, plain, notoc)
+    if option in ("-m", "--manpage"):
+        return _manpage_option(rest, plain, notoc)
+    if option == "-kw":
+        return _keyword_option(rest, plain, notoc, whole_word=True)
+    if option in ("-k", "--keyword"):
+        return _keyword_option(rest, plain, notoc)
+    if option.startswith("-"):
+        print(f"zman: unknown option: {option}", file=sys.stderr)
         print(_usage(), end="", file=sys.stderr)
         return 2
     return _open_page(arguments, plain=plain, notoc=notoc)
-
 
 if __name__ == "__main__":
     raise SystemExit(main())
