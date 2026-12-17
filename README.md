@@ -147,10 +147,13 @@ page in the viewer.
 **`--zotman [arguments...]`** passes the request directly to zotman instead of
 using zman's local viewer. Remaining arguments are passed unchanged.
 
-In the page viewer, press `c` or F2 to open the command-entry box at the top
-of the page. Enter a command while scrolling, press Enter, and choose Execute
-or Cancel. Commands run only after selecting Execute and are split into
-arguments without shell expansion or shell operators. Esc returns to the page.
+In the page viewer, press `c` or F2 to open the bordered command-entry box at
+the top of the page, with the cursor in the entry field. Enter a command while
+scrolling; `<` and `>` indicate text outside the visible field. Press Enter to
+review the parsed arguments, then choose Execute or Cancel. The preview lists
+the program as argument 0; use Up/Down or Page Up/Page Down to scroll it.
+Commands run only after selecting Execute and are split into arguments without
+shell expansion or shell operators. Esc returns to the page.
 When viewing a linked manual page, `q` or Esc returns to the referring page
 with the link focused; on the initial page, they close the viewer. The viewer's
 instructions are displayed on one line at the bottom of the screen.

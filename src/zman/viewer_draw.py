@@ -2,9 +2,53 @@
 
 from __future__ import annotations
 
+import unicodedata
 from typing import Optional
 
 from zman.page_model import _Page, _PageLink
+
+
+def _is_combining(character: str) -> bool:
+    return unicodedata.category(character).startswith("M")
+
+
+def _next_cursor(text: list[str], cursor: int) -> int:
+    cursor = min(len(text), cursor + 1)
+    while cursor < len(text) and _is_combining(text[cursor]):
+        cursor += 1
+    return cursor
+
+
+def _previous_cursor(text: list[str], cursor: int) -> int:
+    cursor = max(0, cursor - 1)
+    while cursor > 0 and _is_combining(text[cursor]):
+        cursor -= 1
+    return cursor
+
+
+def _cell_width(text: str) -> int:
+    return sum(
+        0 if unicodedata.category(char) in {"Mn", "Me"}
+        else 2 if unicodedata.east_asian_width(char) in {"W", "F"} else 1
+        for char in text
+    )
+
+
+def _argument_preview(arguments: list[str], width: int) -> list[str]:
+    lines = []
+    for index, argument in enumerate(arguments):
+        line: list[str] = []
+        cells = 0
+        for character in f"{index}: {argument!r}":
+            character_width = _cell_width(character)
+            if cells + character_width > width:
+                lines.append("".join(line))
+                line = []
+                cells = 0
+            line.append(character)
+            cells += character_width
+        lines.append("".join(line))
+    return lines
 
 
 def _write(screen, row: int, column: int, text: str, width: int, attribute: int = 0):
@@ -16,6 +60,7 @@ def _write(screen, row: int, column: int, text: str, width: int, attribute: int 
 
 def _draw(
     screen,
+    curses,
     page: _Page,
     command: list[str],
     cursor: int,
@@ -30,47 +75,52 @@ def _draw(
     search_query: str,
     search_active: bool,
     search_matches: list[tuple[int, int]],
-) -> tuple[int, int]:
+    preview_lines: list[str],
+    preview_scroll: int,
+) -> tuple[int, int, int]:
     height, width = screen.getmaxyx()
     screen.erase()
     if height < 6 or width < 12:
         _write(screen, 0, 0, "Resize terminal to view manual page", width - 1)
         screen.refresh()
-        return scroll, 0
+        return scroll, 0, preview_scroll
 
     if command_mode:
-        prompt = "| "
-        field_width = max(1, width - len(prompt) - 2)
-        command_text = "".join(command)
-        field_start = max(0, cursor - field_width + 1)
-        visible_command = command_text[field_start : field_start + field_width]
-        _write(
-            screen,
-            0,
-            0,
-            "+-- Command " + "-" * max(0, width - 14) + "+",
-            width - 1,
-            attributes["header"],
-        )
-        _write(screen, 1, 0, prompt, width - 1, attributes["header"])
-        _write(
-            screen,
-            1,
-            len(prompt),
-            visible_command,
-            field_width,
+        field_column = 3
+        field_width = width - 6
+        field_start = 0
+        cursor_width = _cell_width("".join(command[:cursor]))
+        while cursor_width >= field_width:
+            next_start = _next_cursor(command, field_start)
+            cursor_width -= _cell_width("".join(command[field_start:next_start]))
+            field_start = next_start
+        field_end = field_start
+        visible_width = 0
+        while field_end < len(command):
+            next_end = _next_cursor(command, field_end)
+            character_width = _cell_width("".join(command[field_end:next_end]))
+            if visible_width + character_width > field_width:
+                break
+            visible_width += character_width
+            field_end = next_end
+        visible_command = "".join(command[field_start:field_end])
+        border = attributes["header"]
+        screen.hline(0, 1, curses.ACS_HLINE, width - 3, border)
+        screen.hline(2, 1, curses.ACS_HLINE, width - 3, border)
+        for row, left, right in (
+            (0, curses.ACS_ULCORNER, curses.ACS_URCORNER),
+            (1, curses.ACS_VLINE, curses.ACS_VLINE),
+            (2, curses.ACS_LLCORNER, curses.ACS_LRCORNER),
+        ):
+            screen.addch(row, 0, left, border)
+            screen.addch(row, width - 2, right, border)
+        _write(screen, 0, 2, " Command ", width - 4, border)
+        _write(screen, 1, 2, "<" if field_start else " ", 1, border)
+        screen.addstr(
+            1, field_column, visible_command + " " * (field_width - visible_width),
             attributes["entry"],
         )
-        _write(screen, 1, width - 2, "|", 1, attributes["header"])
-        _write(
-            screen,
-            2,
-            0,
-            "+" + "-" * (width - 3) + "+",
-            width - 1,
-            attributes["header"],
-        )
-        screen.move(1, min(width - 3, len(prompt) + cursor - field_start))
+        _write(screen, 1, width - 3, ">" if field_end < len(command) else " ", 1, border)
         page_top = 3
         page_height = max(1, height - 5)
     else:
@@ -165,18 +215,28 @@ def _draw(
                 )
 
     if confirming:
-        _write(screen, height - 2, 0, "Select:", width - 1, attributes["status"])
-        options = ("Execute", "Cancel")
-        for index, option in enumerate(options):
-            attribute = attributes["selected"] if index == selected_option else 0
-            _write(
-                screen,
-                height - 2,
-                9 + index * 12,
-                f"[{option}]",
-                width - 10 - index * 12,
-                attribute,
+        preview_scroll = min(preview_scroll, max(0, len(preview_lines) - page_height))
+        for row in range(page_height):
+            index = preview_scroll + row
+            line = preview_lines[index] if index < len(preview_lines) else ""
+            screen.addstr(
+                page_top + row, 0, line + " " * (width - 1 - _cell_width(line))
             )
+        if width < 30:
+            option = ("Execute", "Cancel")[selected_option]
+            _write(screen, height - 2, 0, f"[{option}]", width - 1, attributes["selected"])
+        else:
+            _write(screen, height - 2, 0, "Select:", width - 1, attributes["status"])
+            for index, option in enumerate(("Execute", "Cancel")):
+                attribute = attributes["selected"] if index == selected_option else 0
+                _write(
+                    screen,
+                    height - 2,
+                    9 + index * 12,
+                    f"[{option}]",
+                    width - 10 - index * 12,
+                    attribute,
+                )
     else:
         active_status = f"/{search_query}" if search_active else status
         if not command_mode and focused_link is not None:
@@ -189,7 +249,11 @@ def _draw(
             )
         _write(screen, height - 2, 0, active_status, width - 1, attributes["status"])
     if confirming:
-        footer = "F1 help  Left/Right or Tab choose  Enter confirm  Esc return"
+        review_position = f"{preview_scroll + 1}-{min(preview_scroll + page_height, len(preview_lines))}/{len(preview_lines)}"
+        footer = (
+            f"Review {review_position}  Up/Dn scroll  Left/Right or Tab choose  Enter confirm  Esc return"
+            if width >= 30 else f"{review_position} ^v <>"
+        )
     elif command_mode:
         footer = "F1 help  Enter review  Esc return  Arrows edit/scroll  Ctrl+U clear"
     else:
@@ -205,8 +269,10 @@ def _draw(
         width - 1,
         attributes["footer"],
     )
+    if command_mode:
+        screen.move(1, field_column + cursor_width)
     screen.refresh()
-    return scroll, page_height
+    return scroll, page_height, preview_scroll
 
 
 def _viewer_color_attributes(curses) -> dict[str, int]:

@@ -12,16 +12,29 @@ from zman.command_viewer import (
     _search_matches,
     parse_command,
 )
+from zman.viewer_draw import _argument_preview, _cell_width
+
+LINE_DRAWING = {
+    "ACS_HLINE": 1000,
+    "ACS_VLINE": 1001,
+    "ACS_ULCORNER": 1002,
+    "ACS_URCORNER": 1003,
+    "ACS_LLCORNER": 1004,
+    "ACS_LRCORNER": 1005,
+}
 
 
 class FakeScreen:
-    def __init__(self, keys, height=8):
+    def __init__(self, keys, height=8, width=80):
         self.keys = iter(keys)
         self.height = height
+        self.width = width
         self.frames = []
         self.attribute_frames = []
+        self.cursor_frames = []
         self.current = {}
         self.current_attributes = {}
+        self.cursor = (0, 0)
 
     def keypad(self, _enabled):
         pass
@@ -33,16 +46,30 @@ class FakeScreen:
     def addnstr(self, row, column, text, width, attribute=0):
         self.current[(row, column)] = text[:width]
         self.current_attributes[(row, column)] = attribute
+        self.cursor = (row, column + min(len(text), width))
 
-    def move(self, _row, _column):
-        pass
+    def addstr(self, row, column, text, attribute=0):
+        self.addnstr(row, column, text, len(text), attribute)
+
+    def addch(self, row, column, character, attribute=0):
+        self.current[(row, column)] = character
+        self.current_attributes[(row, column)] = attribute
+        self.cursor = (row, column + 1)
+
+    def hline(self, row, column, character, count, attribute=0):
+        for offset in range(count):
+            self.addch(row, column + offset, character, attribute)
+
+    def move(self, row, column):
+        self.cursor = (row, column)
 
     def refresh(self):
         self.frames.append(dict(self.current))
         self.attribute_frames.append(dict(self.current_attributes))
+        self.cursor_frames.append(self.cursor)
 
     def getmaxyx(self):
-        return self.height, 80
+        return self.height, self.width
 
     def get_wch(self):
         return next(self.keys)
@@ -350,6 +377,7 @@ class CommandScreenTests(unittest.TestCase):
         keys = [ord("c"), "e", "c", "h", "o", 103, "\n", "\n"]
         screen = FakeScreen(keys)
         curses = SimpleNamespace(
+            **LINE_DRAWING,
             A_BOLD=1,
             A_REVERSE=2,
             KEY_BACKSPACE=100,
@@ -376,16 +404,170 @@ class CommandScreenTests(unittest.TestCase):
 
         self.assertEqual(result, ["echo"])
         self.assertTrue(
-            any(frame.get((1, 2)) == "echo" for frame in screen.frames)
+            any(frame.get((1, 3), "").strip() == "echo" for frame in screen.frames)
         )
-        self.assertTrue(
-            any(
-                frame.get((0, 0), "").startswith("+-- Command")
-                for frame in screen.frames
-            )
-        )
+        self.assertEqual(screen.frames[1][(0, 0)], LINE_DRAWING["ACS_ULCORNER"])
+        self.assertEqual(screen.frames[1][(0, 78)], LINE_DRAWING["ACS_URCORNER"])
+        self.assertEqual(screen.frames[1][(0, 1)], LINE_DRAWING["ACS_HLINE"])
+        self.assertEqual(screen.frames[1][(1, 0)], LINE_DRAWING["ACS_VLINE"])
+        self.assertEqual(screen.frames[1][(1, 78)], LINE_DRAWING["ACS_VLINE"])
+        self.assertEqual(screen.frames[1][(2, 1)], LINE_DRAWING["ACS_HLINE"])
+        self.assertEqual(screen.frames[1][(2, 0)], LINE_DRAWING["ACS_LLCORNER"])
+        self.assertEqual(screen.frames[1][(2, 78)], LINE_DRAWING["ACS_LRCORNER"])
+        self.assertEqual(screen.cursor_frames[1:6], [(1, n) for n in range(3, 8)])
         self.assertTrue(any(frame.get((3, 0)) == "line 0" for frame in screen.frames))
         self.assertTrue(any(frame.get((3, 0)) == "line 1" for frame in screen.frames))
+
+    def test_command_cursor_tracks_scrolled_field_and_confirmation(self):
+        screen = FakeScreen(
+            ["c", *"abcdefghijk", 105, 110, "\n", "\x1b", "\x1b", "q"], width=12
+        )
+        curses = SimpleNamespace(
+            **LINE_DRAWING,
+            A_BOLD=1,
+            A_REVERSE=2,
+            KEY_HOME=105,
+            KEY_RIGHT=110,
+            error=RuntimeError,
+            curs_set=lambda _visibility: None,
+        )
+
+        _page_screen(screen, _page_document("page text", "sample"), None, curses)
+
+        self.assertEqual(screen.frames[1][(1, 3)], " " * 6)
+        self.assertEqual(screen.frames[12][(1, 3)], "ghijk ")
+        self.assertEqual(screen.frames[12][(1, 2)], "<")
+        self.assertEqual(screen.frames[12][(1, 9)], " ")
+        self.assertEqual(screen.frames[13][(1, 9)], ">")
+        self.assertEqual(screen.cursor_frames[12], (1, 8))
+        self.assertEqual(screen.cursor_frames[13:17], [(1, 3), (1, 4), (1, 4), (1, 4)])
+        self.assertEqual(screen.frames[1][(0, 10)], LINE_DRAWING["ACS_URCORNER"])
+        self.assertEqual(screen.frames[1][(2, 10)], LINE_DRAWING["ACS_LRCORNER"])
+
+    def test_command_preview_shows_and_scrolls_parsed_arguments(self):
+        screen = FakeScreen(["c", *"printf 'a b' '' 'long argument'", "\n", 103, 103, "\n"])
+        curses = SimpleNamespace(
+            **LINE_DRAWING,
+            A_BOLD=1,
+            A_REVERSE=2,
+            KEY_DOWN=103,
+            error=RuntimeError,
+            curs_set=lambda _visibility: None,
+        )
+
+        result = _page_screen(screen, _page_document("page text", "sample"), None, curses)
+
+        self.assertEqual(result, ["printf", "a b", "", "long argument"])
+        self.assertEqual(screen.frames[-3][(3, 0)].rstrip(), "0: 'printf'")
+        self.assertEqual(screen.frames[-3][(4, 0)].rstrip(), "1: 'a b'")
+        self.assertEqual(screen.frames[-3][(5, 0)].rstrip(), "2: ''")
+        self.assertEqual(screen.frames[-2][(5, 0)].rstrip(), "3: 'long argument'")
+
+    def test_invalid_command_stays_in_entry_for_correction(self):
+        screen = FakeScreen(["c", *"echo 'x", "\n", "'", "\n", "\n"])
+        curses = SimpleNamespace(
+            **LINE_DRAWING,
+            A_BOLD=1,
+            A_REVERSE=2,
+            error=RuntimeError,
+            curs_set=lambda _visibility: None,
+        )
+
+        result = _page_screen(screen, _page_document("page text", "sample"), None, curses)
+
+        self.assertEqual(result, ["echo", "x"])
+        self.assertTrue(any("invalid command" in frame.get((6, 0), "") for frame in screen.frames))
+
+    def test_preview_wraps_without_losing_wide_or_combining_characters(self):
+        argument = "çe\u0301" + "\u093e" * 12 + "' with spaces and \t control"
+        lines = _argument_preview([argument], 8)
+
+        self.assertEqual("".join(lines), f"0: {argument!r}")
+        self.assertTrue(all(_cell_width(line) <= 8 for line in lines))
+        self.assertGreater(len(lines), 1)
+
+    def test_long_argument_preview_is_fully_scrollable_on_narrow_screen(self):
+        command = "echo 'ççç 123456789'"
+        arguments = ["echo", "ççç 123456789"]
+        lines = _argument_preview(arguments, 11)
+        screen = FakeScreen(
+            ["c", *command, "\n", *([103] * (len(lines) - 1)), "\n"],
+            height=6,
+            width=12,
+        )
+        curses = SimpleNamespace(
+            **LINE_DRAWING,
+            A_BOLD=1,
+            A_REVERSE=2,
+            KEY_DOWN=103,
+            error=RuntimeError,
+            curs_set=lambda _visibility: None,
+        )
+
+        result = _page_screen(screen, _page_document("page text", "sample"), None, curses)
+
+        self.assertEqual(result, arguments)
+        self.assertEqual(
+            [frame[(3, 0)] for frame in screen.frames[-len(lines):]],
+            [line + " " * (11 - _cell_width(line)) for line in lines],
+        )
+
+    def test_cancel_review_returns_to_entry_without_executing(self):
+        screen = FakeScreen(["c", *"echo test", "\n", "\t", "\n", "\x1b", "q"], width=12)
+        curses = SimpleNamespace(
+            **LINE_DRAWING,
+            A_BOLD=1,
+            A_REVERSE=2,
+            error=RuntimeError,
+            curs_set=lambda _visibility: None,
+        )
+
+        result = _page_screen(screen, _page_document("page text", "sample"), None, curses)
+
+        self.assertIsNone(result)
+        self.assertTrue(any(frame.get((6, 0)) == "[Cancel]" for frame in screen.frames))
+        self.assertTrue(any(frame.get((6, 0), "").startswith("Command not") for frame in screen.frames))
+
+    def test_wide_and_combining_characters_move_and_delete_as_cells(self):
+        screen = FakeScreen(
+            ["c", *"Açe\u0301B", 107, 107, "\x7f", 101, "\n", "\n"],
+            width=12,
+        )
+        curses = SimpleNamespace(
+            **LINE_DRAWING,
+            A_BOLD=1,
+            A_REVERSE=2,
+            KEY_LEFT=107,
+            KEY_DC=101,
+            error=RuntimeError,
+            curs_set=lambda _visibility: None,
+        )
+
+        result = _page_screen(screen, _page_document("page text", "sample"), None, curses)
+
+        self.assertEqual(result, ["AB"])
+        self.assertEqual(
+            screen.cursor_frames[1:9],
+            [(1, 3), (1, 4), (1, 6), (1, 7), (1, 7), (1, 8), (1, 7), (1, 6)],
+        )
+        self.assertEqual(screen.frames[9][(1, 3)], "Ae\u0301B   ")
+        self.assertEqual(screen.frames[10][(1, 3)], "AB    ")
+
+    def test_spacing_combining_mark_stays_with_its_base_when_editing(self):
+        screen = FakeScreen(["c", *"Aà¤\u093eB", 107, "\x7f", "\n", "\n"])
+        curses = SimpleNamespace(
+            **LINE_DRAWING,
+            A_BOLD=1,
+            A_REVERSE=2,
+            KEY_LEFT=107,
+            error=RuntimeError,
+            curs_set=lambda _visibility: None,
+        )
+
+        result = _page_screen(screen, _page_document("page text", "sample"), None, curses)
+
+        self.assertEqual(result, ["AB"])
+        self.assertEqual(screen.cursor_frames[6:8], [(1, 6), (1, 4)])
 
     def test_tab_and_enter_open_manual_page_links_and_history_returns(self):
         screen = FakeScreen(["\t", "\n", "[", "q"])
@@ -465,6 +647,7 @@ class CommandScreenTests(unittest.TestCase):
     def test_f1_in_command_mode_opens_command_tutorial_and_preserves_input(self):
         screen = FakeScreen(["c", "e", 265, "q", "c", "h", "o", "\n", "\n"])
         curses = SimpleNamespace(
+            **LINE_DRAWING,
             A_BOLD=1,
             A_REVERSE=2,
             KEY_BACKSPACE=100,

@@ -12,7 +12,14 @@ from typing import Optional
 from urllib.parse import urlparse
 
 from zman.page_model import PageLoader, _Page, _page_document, _PageLink
-from zman.viewer_draw import _draw, _viewer_color_attributes, _write
+from zman.viewer_draw import (
+    _argument_preview,
+    _draw,
+    _next_cursor,
+    _previous_cursor,
+    _viewer_color_attributes,
+    _write,
+)
 
 _OPENABLE_SCHEMES = frozenset({"http", "https", "mailto"})
 
@@ -133,7 +140,8 @@ def _show_tutorial(
             "- Left/Right, Home/End: move the cursor.",
             "- Backspace/Delete: edit; Ctrl+U: clear the command.",
             "- Up/Down, Page Up/Down: scroll the manual page.",
-            "- Enter: review the Execute and Cancel options.",
+            "- Enter: review parsed arguments and choose Execute or Cancel.",
+            "- Up/Down in the review: scroll the argument list.",
             "- Select Execute to run; Esc returns without running.",
             "- Arguments are parsed without shell expansion or operators.",
         ],
@@ -273,6 +281,8 @@ def _page_screen(
     command_mode = False
     confirming = False
     selected_option = 0
+    parsed_command: list[str] = []
+    preview_scroll = 0
     search_active = False
     search_direction = 1
     search_query = ""
@@ -293,8 +303,13 @@ def _page_screen(
             (len(line) for line in page.lines), default=0
         ) - screen_width + 1
         horizontal_scroll = min(horizontal_scroll, max(0, max_horizontal))
-        scroll, page_height = _draw(
+        preview_lines = (
+            _argument_preview(parsed_command, max(2, screen_width - 1))
+            if confirming else []
+        )
+        scroll, page_height, preview_scroll = _draw(
             screen,
+            curses,
             page,
             command,
             cursor,
@@ -309,6 +324,8 @@ def _page_screen(
             search_query,
             search_active,
             search_matches,
+            preview_lines,
+            preview_scroll,
         )
         key = screen.get_wch()
 
@@ -403,14 +420,18 @@ def _page_screen(
                 status = "Command not executed."
             elif key in ("\n", "\r", getattr(curses, "KEY_ENTER", -1)):
                 if selected_option == 0:
-                    try:
-                        return parse_command("".join(command))
-                    except CommandViewerError as exc:
-                        confirming = False
-                        status = str(exc)
+                    return parsed_command
                 else:
                     confirming = False
                     status = "Command not executed."
+            elif key in (getattr(curses, "KEY_UP", -1), getattr(curses, "KEY_PPAGE", -1)):
+                step = page_height if key == getattr(curses, "KEY_PPAGE", -1) else 1
+                preview_scroll = max(0, preview_scroll - step)
+            elif key in (getattr(curses, "KEY_DOWN", -1), getattr(curses, "KEY_NPAGE", -1)):
+                step = page_height if key == getattr(curses, "KEY_NPAGE", -1) else 1
+                preview_scroll = min(
+                    max(0, len(preview_lines) - page_height), preview_scroll + step
+                )
             elif key in (
                 "\t",
                 getattr(curses, "KEY_RIGHT", -1),
@@ -430,8 +451,14 @@ def _page_screen(
                 except curses.error:
                     pass
             elif key in ("\n", "\r", getattr(curses, "KEY_ENTER", -1)):
-                confirming = True
-                selected_option = 0
+                try:
+                    parsed_command = parse_command("".join(command))
+                except CommandViewerError as exc:
+                    status = str(exc)
+                else:
+                    confirming = True
+                    selected_option = 0
+                    preview_scroll = 0
             elif key == getattr(curses, "KEY_UP", -1):
                 scroll = max(0, scroll - 1)
             elif key == getattr(curses, "KEY_DOWN", -1):
@@ -441,26 +468,27 @@ def _page_screen(
             elif key == getattr(curses, "KEY_NPAGE", -1):
                 scroll = min(max(0, len(page.lines) - page_height), scroll + page_height)
             elif key == getattr(curses, "KEY_LEFT", -1):
-                cursor = max(0, cursor - 1)
+                cursor = _previous_cursor(command, cursor)
             elif key == getattr(curses, "KEY_RIGHT", -1):
-                cursor = min(len(command), cursor + 1)
+                cursor = _next_cursor(command, cursor)
             elif key == getattr(curses, "KEY_HOME", -1):
                 cursor = 0
             elif key == getattr(curses, "KEY_END", -1):
                 cursor = len(command)
             elif key in (getattr(curses, "KEY_BACKSPACE", -1), "\x7f", "\b"):
                 if cursor:
-                    del command[cursor - 1]
-                    cursor -= 1
+                    previous_cursor = _previous_cursor(command, cursor)
+                    del command[previous_cursor:cursor]
+                    cursor = previous_cursor
             elif key == getattr(curses, "KEY_DC", -1):
                 if cursor < len(command):
-                    del command[cursor]
+                    del command[cursor:_next_cursor(command, cursor)]
             elif key == "\x15":
                 command.clear()
                 cursor = 0
             elif isinstance(key, str) and key.isprintable():
                 command.insert(cursor, key)
-                cursor += 1
+                cursor = _next_cursor(command, cursor)
             continue
 
         if key in ("\x1b", "q", "Q"):

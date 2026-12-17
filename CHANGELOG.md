@@ -1,5 +1,15 @@
 # Changelog
 
+## 2.3.0
+
+### Changed
+- The command-entry box uses terminal line-drawing borders and places the cursor
+  in the entry field.
+- Command entry indicates hidden text and keeps cursor movement aligned with
+  wide and combining characters.
+- Command review displays the parsed program and arguments in a scrollable
+  preview before execution.
+
 ## 2.2.0
 
 ### Added
