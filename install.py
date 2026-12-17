@@ -24,6 +24,29 @@ def _make_directory(path: Path) -> None:
     print(f"  created directory {path}")
 
 
+def _check_writable(root: Path) -> None:
+    """Exit with guidance when ``root`` cannot be written, before changing anything."""
+    existing = root
+    while not existing.exists() and existing != existing.parent:
+        existing = existing.parent
+    reason = None
+    try:
+        if os.statvfs(existing).f_flag & os.ST_RDONLY:
+            reason = "is on a read-only file system"
+    except (AttributeError, OSError):
+        pass
+    if reason is None and not os.access(existing, os.W_OK):
+        reason = "is not writable by this user"
+    if reason:
+        raise SystemExit(
+            f"error: {existing} {reason}.\n"
+            "Choose a writable location, for example:\n"
+            '  python install.py --prefix "$HOME/.local"\n'
+            "or remount the file system read/write (or use a user with write access) "
+            "and run the installer again."
+        )
+
+
 def _copy(source: Path, destination: Path, mode: int) -> str:
     """Copy ``source`` to ``destination`` and report whether it was new or replaced."""
     existed = destination.exists()
@@ -75,6 +98,7 @@ def install(prefix: Path, destdir: Path | None = None) -> None:
     if destdir is not None:
         print(f"Staging under: {destdir}")
 
+    _check_writable(root)
     print("Creating directories")
     for directory in (
         bin_dir,
@@ -99,7 +123,7 @@ def install(prefix: Path, destdir: Path | None = None) -> None:
         stale.unlink()
         print(f"  removed stale module {stale}")
     for cache in caches:
-        shutil.rmtree(cache, ignore_errors=True)
+        shutil.rmtree(cache)
         print(f"  removed bytecode cache {cache}")
 
     print(f"Copying {len(modules)} Python module(s) to {package_dir}")
@@ -166,7 +190,7 @@ def uninstall(prefix: Path, destdir: Path | None = None) -> None:
             print(f"  not found {target}")
     library = root / "lib" / "zman"
     if library.is_dir():
-        shutil.rmtree(library, ignore_errors=True)
+        shutil.rmtree(library)
         removed += 1
         print(f"  removed directory {library}")
     else:
@@ -196,10 +220,14 @@ def main() -> int:
     arguments = parser.parse_args()
     prefix = Path(arguments.prefix).expanduser()
     destdir = Path(arguments.destdir).expanduser() if arguments.destdir else None
-    if arguments.uninstall:
-        uninstall(prefix, destdir)
-    else:
-        install(prefix, destdir)
+    action = uninstall if arguments.uninstall else install
+    try:
+        action(prefix, destdir)
+    except OSError as exc:
+        raise SystemExit(
+            f"error: {exc}\n"
+            "If the prefix is read-only or not writable, use --prefix with a writable directory."
+        ) from exc
     return 0
 
 

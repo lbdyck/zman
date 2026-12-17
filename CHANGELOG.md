@@ -1,5 +1,16 @@
 # Changelog
 
+## 2.3.1
+
+### Fixed
+- The installer checks that the prefix is writable before changing anything and
+  reports a read-only file system with a `--prefix` suggestion instead of a
+  traceback. Cleanup no longer reports removals that failed.
+
+### Changed
+- Package metadata uses an SPDX license expression (`MIT`) and
+  `license-files`, and requires `setuptools>=77`.
+
 ## 2.3.0
 
 ### Changed

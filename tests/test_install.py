@@ -1,8 +1,12 @@
+import importlib.util
+import os
 import subprocess
 import sys
 import tempfile
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import patch
 
 PROJECT_ROOT = Path(__file__).parents[1]
 INSTALLER = str(PROJECT_ROOT / "install.py")
@@ -132,6 +136,24 @@ class InstallTests(unittest.TestCase):
         self.assertEqual(again.returncode, 0, again.stderr)
         self.assertIn(f"not found {prefix / 'bin' / 'zman'}", again.stdout)
         self.assertIn("0 item(s) removed", again.stdout)
+
+    def test_read_only_prefix_is_reported_before_any_change(self):
+        spec = importlib.util.spec_from_file_location("zman_install", INSTALLER)
+        installer = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(installer)
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            prefix = Path(temporary_directory) / "prefix"
+            read_only = SimpleNamespace(f_flag=getattr(os, "ST_RDONLY", 1))
+            with (
+                patch.object(os, "ST_RDONLY", read_only.f_flag, create=True),
+                patch.object(os, "statvfs", return_value=read_only, create=True),
+                self.assertRaises(SystemExit) as raised,
+            ):
+                installer.install(prefix)
+
+            self.assertIn("read-only file system", str(raised.exception))
+            self.assertIn("--prefix", str(raised.exception))
+            self.assertFalse(prefix.exists())
 
     def test_relative_prefix_is_rejected(self):
         result = run_installer("--prefix", "relative/prefix")
